@@ -99,19 +99,31 @@ export async function dumpVers(
   });
 }
 
-/** Crée une sauvegarde horodatée et applique la rotation. Retourne le chemin. */
-export async function backupDatabase(cfg: AppSettings): Promise<string> {
+/**
+ * Crée une sauvegarde horodatée et applique la rotation. Retourne le chemin.
+ * `rotation: false` : la copie de sécurité d'avant restauration, qui ne doit pas
+ * emporter la sauvegarde qu'on s'apprête à restaurer si c'est la plus ancienne.
+ */
+export async function backupDatabase(
+  cfg: AppSettings,
+  opts: { rotation?: boolean } = {},
+): Promise<string> {
   const directory = backupDir(cfg);
   await fs.mkdir(directory, { recursive: true });
-  const dest = path.join(directory, `sentinelle_${stamp()}.dump`);
+  const dest = path.join(directory, nouveauNom());
   try {
     await dumpVers(dest);
   } catch (e) {
     await fs.rm(dest, { force: true });
     throw e;
   }
-  await rotate(cfg, directory);
+  if (opts.rotation !== false) await rotate(cfg, directory);
   return dest;
+}
+
+/** Le nom d'une nouvelle sauvegarde, horodaté à la seconde (UTC). */
+export function nouveauNom(): string {
+  return `sentinelle_${stamp()}.dump`;
 }
 
 /**
