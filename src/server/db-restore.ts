@@ -27,7 +27,7 @@ import { pipeline } from "node:stream/promises";
 import type { ReadableStream as WebReadableStream } from "node:stream/web";
 import { auditRecord } from "@/server/audit";
 import type { AppSettings } from "@/server/config-store";
-import { backupDatabase, backupDir, backupPath, nouveauNom } from "@/server/db-backup";
+import { backupDatabase, backupDir, backupPath, nouveauNom, urlPg } from "@/server/db-backup";
 
 /** Taille maximale d'un fichier importé : au-delà, c'est une erreur de fichier. */
 const IMPORT_MAX_OCTETS = 5 * 1024 * 1024 * 1024;
@@ -208,7 +208,7 @@ export async function lancerRestauration(
   } catch {
     throw new Error("Sauvegarde introuvable");
   }
-  const url = process.env.PG_DUMP_URL || process.env.DATABASE_URL;
+  const url = urlPg();
   if (!url) throw new Error("DATABASE_URL absent : impossible de restaurer la base.");
 
   const etat: EtatRestauration = {
