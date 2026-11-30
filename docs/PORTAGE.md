@@ -13,7 +13,7 @@ Légende : `[x]` porté et vérifié · `[~]` porté, à vérifier côte à côt
 - [x] Prisma 7 + `@prisma/adapter-pg`, client généré dans `src/generated/prisma`, `prisma.config.ts`
 - [x] Better Auth 1.7 (emailAndPassword + plugin `username`, twoFactor, nextCookies, rateLimit en base)
 - [x] Tailwind v4 présent dans le socle (`@tailwindcss/postcss`) mais rien n'en est chargé : ses utilitaires homonymes de classes Bootstrap (`collapse`, `col-6`, `table`…) s'appliquaient par-dessus. Feuille héritée `public/css/sentinelle.css` (= `static/css/style.css`, plus une section « Ajustements sentinelle-next » en fin de fichier), liée dans le `<head>` après Bootstrap comme dans `base.html`, avec une version calculée du fichier (`static_v`)
-- [x] Zod 4, Nodemailer 10, Puppeteer 25 (PDF), qrcode.react, chart.js
+- [x] Zod 4, Nodemailer 10, Puppeteer 25 (PDF), qrcode.react
 - [x] Biome 2 (lint + format), Vitest 4, pnpm 11, Node ≥ 22
 - [x] Dockerfile multi-stage node:22-alpine (chromium, postgresql18-client, uid 10001), `docker-entrypoint.sh` (migrate deploy)
 - [x] docker-compose : `app` + `db` (postgres:18.6-alpine) + `cron` (busybox crond → `/api/cron/*`) + profil `init`
@@ -117,13 +117,13 @@ Logique métier des modèles (à porter en TypeScript pur, `src/lib/statuts.ts` 
 - [x] Seuils : `save_thresholds` (4 triplets)
 - [x] Conformité : `save_conformity` (catégories)
 
-## 6. Tableau de bord, agenda, tendances, corbeille (`dashboard.py`)
+## 6. Tableau de bord, agenda, corbeille (`dashboard.py`)
 
 - [x] `/` : cartes de statistiques (STAT_CARDS), blocs DASHBOARD_WIDGETS, `urgent_items`, `horizons`, `upcoming`, conformité, actions rapides (`quick-check`) — même ordre des fiches (chargement dans l'ordre des id, comme `query.all()`)
 - [x] `/dashboard/layout` (JSON : ordre, masqués, largeurs, cartes) + `dashboard-custom.js`
 - [x] `/quick-check` (check de sauvegarde / action rapide depuis le tableau de bord)
 - [x] `/etat/<status>` (by_status.html)
-- [x] `/tendances` (trends.html : doughnut, courbe, barres Chart.js)
+- [x] ~~`/tendances`~~ (trends.html) : retiré le 2026-11-30, jugé inutile (Chart.js retiré avec)
 - [x] `/agenda`, `/agenda.ics` (jeton), `/agenda/ics-token`
 - [x] `/trash`, `/trash/restore`, `/trash/purge-one`, `/trash/purge` (`trash.py` SPECS)
 - [x] `/rapport.pdf` (`pdf_report.py`)

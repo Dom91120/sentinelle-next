@@ -3,7 +3,7 @@
  *
  * C'est l'équivalent de `Model.query.filter_by(is_active=True).all()` suivi de
  * `.status()` / `.computed_status()` : une seule fois par objet, réutilisé par
- * le tableau de bord, les compteurs du menu, les tendances, le bilan quotidien
+ * le tableau de bord, les compteurs du menu, le bilan quotidien
  * et les tâches planifiées.
  */
 import type {

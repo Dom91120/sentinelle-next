@@ -30,7 +30,6 @@
     "@prisma/client": "^7.10.1",
     "archiver": "^8.0.0",
     "better-auth": "^1.7.29",
-    "chart.js": "^4.6.2",
     "exceljs": "^4.4.0",
     "ldapts": "^9.3.6",
     "mailparser": "3.10.0",

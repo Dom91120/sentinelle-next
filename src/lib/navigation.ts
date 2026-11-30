@@ -53,7 +53,6 @@ export const DOMAINES: NavDomaine[] = [
     entries: [
       e("dashboard.index", "/", "Tableau de bord", "bi-grid-1x2", null, null, "layout-dashboard"),
       e("dashboard.agenda", "/agenda", "À venir", "bi-calendar-event", null, null, "calendar-days"),
-      e("dashboard.trends", "/tendances", "Tendances", "bi-graph-up", null, null, "chart-column"),
     ],
   },
   {
