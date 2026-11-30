@@ -11,6 +11,7 @@ import {
   CIVILITY_LABELS,
   CONTRACT_KIND_LABELS,
   DEFAULT_THRESHOLDS,
+  equipmentFamily,
   type Statut,
   statusFromDays,
   type Triplet,
@@ -115,6 +116,26 @@ export function backupTodayCheck(
   today = aujourdhui(),
 ): BackupCheckLike | undefined {
   return checks.find((c) => diffJours(c.checkedAt, today) === 0);
+}
+
+/**
+ * Le commentaire de l'incident en cours : tant que les derniers pointages sont en
+ * avertissement ou en échec (sans OK depuis), le dernier commentaire saisi. Il reste
+ * affiché d'un jour à l'autre et disparaît au premier pointage OK.
+ * `checks` par check_date décroissante.
+ */
+export function backupCommentaireEnCours(
+  checks: (BackupCheckLike & { comment: string | null })[],
+): { comment: string; status: string; depuis: Date } | null {
+  let trouve: { comment: string; status: string; depuis: Date } | null = null;
+  for (const c of checks) {
+    if (c.status === "ok") break;
+    if (c.status !== "warning" && c.status !== "failed") continue;
+    if (!trouve && c.comment?.trim())
+      trouve = { comment: c.comment.trim(), status: c.status, depuis: c.checkDate };
+    else if (trouve) trouve.depuis = c.checkDate;
+  }
+  return trouve;
 }
 
 /** Le dernier pointage OK (par check_date décroissante). */
@@ -268,6 +289,8 @@ export type EolInfo = {
 } | null;
 
 export type EquipmentLike = {
+  /** Nature (vm, physical…) : un serveur n'est alerté que sur son OS en fin de support. */
+  kind?: string | null;
   criticality: number | null;
   os: string | null;
   osLastUpdate: Date | null;
@@ -310,6 +333,11 @@ export function equipmentComputedStatus(
   seuils?: Seuils,
   today = aujourdhui(),
 ): Statut {
+  // Serveurs (VM, physiques, NAS, baies) : seule l'alerte « OS en fin de support » compte.
+  if (equipmentFamily(e.kind) === "serveurs") {
+    const s = ctx.eol?.status;
+    return s === "danger" || s === "warning" ? s : "success";
+  }
   const found = new Set<Statut>();
   const ws = warrantyStatus(e, seuils, today);
   if (ws) found.add(ws);
@@ -329,10 +357,14 @@ export function equipmentStatusReasons(
   today = aujourdhui(),
 ): string[] {
   const out: string[] = [];
-  const d = warrantyDaysLeft(e, today);
-  if (d !== null && d <= 90) out.push(d < 0 ? "Garantie expirée" : `Garantie expire dans ${d} j`);
-  if (missingBackup(e, ctx.hasActiveBackup)) out.push("Criticité élevée sans sauvegarde");
-  if (osUpdateStale(e, ctx.osStaleDays ?? 365, today)) out.push("MAJ OS absente ou trop ancienne");
+  // Serveurs : seule l'alerte « OS en fin de support » (voir equipmentComputedStatus).
+  if (equipmentFamily(e.kind) !== "serveurs") {
+    const d = warrantyDaysLeft(e, today);
+    if (d !== null && d <= 90) out.push(d < 0 ? "Garantie expirée" : `Garantie expire dans ${d} j`);
+    if (missingBackup(e, ctx.hasActiveBackup)) out.push("Criticité élevée sans sauvegarde");
+    if (osUpdateStale(e, ctx.osStaleDays ?? 365, today))
+      out.push("MAJ OS absente ou trop ancienne");
+  }
   const ei = ctx.eol;
   if (ei && (ei.status === "danger" || ei.status === "warning")) {
     const dt = ei.eol_date;

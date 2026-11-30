@@ -276,6 +276,7 @@ function WidgetBody({
             <tbody>
               {lignes.map((backup) => {
                 const tc = d.backupChecks.get(backup.id);
+                const enCours = d.backupCommentaires.get(backup.id);
                 return (
                   <tr key={backup.id}>
                     <td>
@@ -308,6 +309,12 @@ function WidgetBody({
                       ) : (
                         <span className="text-muted">pas encore vérifiée</span>
                       )}
+                      {enCours ? (
+                        <small className="d-block text-muted">
+                          {enCours.status === "failed" ? "En échec" : "En avertissement"} depuis le{" "}
+                          {dateCourte(enCours.depuis)}
+                        </small>
+                      ) : null}
                     </td>
                     {canEdit ? (
                       <>
@@ -321,12 +328,16 @@ function WidgetBody({
                             <input type="hidden" name="csrf_token" value={csrf} />
                             <input type="hidden" name="backup_id" value={backup.id} />
                           </form>
+                          {/* Un seul commentaire pour l'incident : repris tant que la
+                              sauvegarde n'est pas repassée OK. */}
                           <input
                             type="text"
                             name="comment"
                             form={`qc-${backup.id}`}
-                            className="form-control form-control-sm qc-commentaire"
+                            className={`form-control form-control-sm qc-commentaire${enCours ? ` border-${enCours.status === "failed" ? "danger" : "warning"}` : ""}`}
                             placeholder="Commentaire..."
+                            defaultValue={enCours?.comment ?? ""}
+                            title={enCours?.comment}
                             style={{ minWidth: 130 }}
                           />
                         </td>
@@ -370,7 +381,9 @@ function WidgetBody({
                       </>
                     ) : (
                       <>
-                        <td />
+                        <td>
+                          {enCours ? <small className="text-muted">{enCours.comment}</small> : null}
+                        </td>
                         <td />
                       </>
                     )}

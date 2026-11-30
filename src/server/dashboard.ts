@@ -3,7 +3,12 @@
  * de synthèse, urgences, échéances à venir, conformité globale.
  */
 import { delai } from "@/lib/libelles";
-import { backupTodayCheck, certificateLabel, contractActionDeadline } from "@/lib/statuts";
+import {
+  backupCommentaireEnCours,
+  backupTodayCheck,
+  certificateLabel,
+  contractActionDeadline,
+} from "@/lib/statuts";
 import { getConformityCategories } from "@/server/app-settings";
 import { prisma } from "@/server/db";
 import { chargerTout, type Tout } from "@/server/donnees";
@@ -454,6 +459,10 @@ export async function dashboardData(user: CurrentUser) {
   const backupChecks = new Map(
     backups.map((b) => [b.id, backupTodayCheck(b.checks, today) ?? null]),
   );
+  // Un seul commentaire par sauvegarde en avertissement ou en échec, gardé jusqu'au retour OK.
+  const backupCommentaires = new Map(
+    backups.map((b) => [b.id, backupCommentaireEnCours(b.checks)]),
+  );
 
   const stats: Record<string, Counts> = {
     accounts: counts(accounts),
@@ -516,6 +525,7 @@ export async function dashboardData(user: CurrentUser) {
     recentAlerts,
     backups,
     backupChecks,
+    backupCommentaires,
     totals,
     conformity,
     upcoming: upcoming.slice(0, 7),

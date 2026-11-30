@@ -4,7 +4,7 @@
  * scheduler_run (succès / erreur), les 500 dernières conservées.
  */
 
-import { EQUIPMENT_KIND_LABELS } from "@/lib/constantes";
+import { EQUIPMENT_KIND_LABELS, equipmentFamily } from "@/lib/constantes";
 import { aujourdhui, dateCourte } from "@/lib/libelles";
 import {
   backupExpectedIntervalDays,
@@ -252,7 +252,10 @@ export async function checkInventory(tout: Tout): Promise<void> {
   for (const e of tout.equipments) {
     if (await isSnoozed("equipment", e.id)) continue;
     const reasons: string[] = [];
-    if (e.warrantyEnd) {
+    // Serveurs : seule l'alerte « OS en fin de support » (garantie, sauvegarde manquante et
+    // MAJ OS ancienne ne concernent plus que le réseau).
+    const serveur = equipmentFamily(e.kind) === "serveurs";
+    if (e.warrantyEnd && !serveur) {
       const dl = joursRestants(e.warrantyEnd, today) ?? 0;
       if (await shouldSendReminder("equipment", e.id, dl, thresholds))
         reasons.push(
@@ -264,8 +267,9 @@ export async function checkInventory(tout: Tout): Promise<void> {
     // Points hebdomadaires (le lundi) pour éviter le bruit quotidien.
     const missingBackup =
       (e.criticality ?? 0) >= 3 && !e.backup1 && !e.backup2 && !e.hasActiveBackup;
-    if (isMonday && missingBackup) reasons.push("Criticité élevée sans sauvegarde renseignée");
-    if (isMonday && osUpdateStale(e, staleDays, today))
+    if (isMonday && missingBackup && !serveur)
+      reasons.push("Criticité élevée sans sauvegarde renseignée");
+    if (isMonday && !serveur && osUpdateStale(e, staleDays, today))
       reasons.push("Mise à jour OS absente ou trop ancienne");
     if (isMonday && e.eol?.status === "danger" && e.eol.eol_date)
       reasons.push(`OS en fin de support depuis le ${dateCourte(e.eol.eol_date)}`);

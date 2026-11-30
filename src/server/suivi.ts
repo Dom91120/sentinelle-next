@@ -14,6 +14,7 @@ import {
   CRITICALITY_LABELS,
   ENVIRONMENT_LABELS,
   EQUIPMENT_KIND_LABELS,
+  equipmentFamily,
 } from "@/lib/constantes";
 import { aujourdhui, dateCourte, delai, statusLabel } from "@/lib/libelles";
 import {
@@ -386,7 +387,8 @@ const kindLabel = (e: { kind: string }) => EQUIPMENT_KIND_LABELS[e.kind] ?? e.ki
 function materiel(e: Materiel, ctx: Contexte): Element[] {
   const elements: Element[] = [];
   const chemin = `/inventory/${e.id}`;
-  if (e.warrantyEnd) {
+  // Serveurs : seule l'alerte « OS en fin de support » (la garantie reste dans « À venir »).
+  if (e.warrantyEnd && equipmentFamily(e.kind) !== "serveurs") {
     elements.push(
       ctx.element(
         "materiel",
