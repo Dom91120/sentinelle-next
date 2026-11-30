@@ -15,6 +15,7 @@ import { getConformityCategories } from "@/server/app-settings";
 import type { AppSettings } from "@/server/config-store";
 import { prisma } from "@/server/db";
 import { type BackupInfo, dbSizeMb, listBackups } from "@/server/db-backup";
+import { etatRestauration } from "@/server/db-restore";
 import { enabledIn, FEATURES, type FeatureName } from "@/server/features";
 import { getO365UserEmail, isO365Connected } from "@/server/mailer";
 
@@ -135,6 +136,7 @@ export async function contextePreferences(cfg: AppSettings) {
     documentInlineView: cfg.DOCUMENT_INLINE_VIEW !== false,
     uiPrimaryColor: cfg.UI_PRIMARY_COLOR || "",
     dbBackups: dbBackups as BackupInfo[],
+    restauration: etatRestauration(),
     thresholds,
     dbTailleMo,
     backupDbKeep: cfg.BACKUP_DB_KEEP || 14,

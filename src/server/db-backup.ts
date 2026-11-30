@@ -61,6 +61,23 @@ function stamp(): string {
 }
 
 /**
+ * L'URL de la base pour pg_dump / pg_restore : PG_DUMP_URL, repli DATABASE_URL, sans
+ * le paramètre `schema` propre à Prisma, que libpq refuse (« invalid URI query
+ * parameter »). Null si aucune des deux n'est définie.
+ */
+export function urlPg(): string | null {
+  const brute = process.env.PG_DUMP_URL || process.env.DATABASE_URL;
+  if (!brute) return null;
+  try {
+    const url = new URL(brute);
+    url.searchParams.delete("schema");
+    return url.toString();
+  } catch {
+    return brute;
+  }
+}
+
+/**
  * Écrit un dump de la base dans `dest`. `sansDocuments` retire les OCTETS des
  * pièces jointes (table document_content) : les fiches restent, leur contenu non.
  */
@@ -68,7 +85,7 @@ export async function dumpVers(
   dest: string,
   opts: { sansDocuments?: boolean } = {},
 ): Promise<void> {
-  const url = process.env.PG_DUMP_URL || process.env.DATABASE_URL;
+  const url = urlPg();
   if (!url) throw new Error("DATABASE_URL absent : impossible de sauvegarder la base.");
   const [bin, ...prefixe] = (process.env.PG_DUMP_BIN || "pg_dump").split(/\s+/).filter(Boolean);
   const args = [...prefixe, "--format=custom", "--no-owner", "--no-privileges"];
@@ -99,19 +116,31 @@ export async function dumpVers(
   });
 }
 
-/** Crée une sauvegarde horodatée et applique la rotation. Retourne le chemin. */
-export async function backupDatabase(cfg: AppSettings): Promise<string> {
+/**
+ * Crée une sauvegarde horodatée et applique la rotation. Retourne le chemin.
+ * `rotation: false` : la copie de sécurité d'avant restauration, qui ne doit pas
+ * emporter la sauvegarde qu'on s'apprête à restaurer si c'est la plus ancienne.
+ */
+export async function backupDatabase(
+  cfg: AppSettings,
+  opts: { rotation?: boolean } = {},
+): Promise<string> {
   const directory = backupDir(cfg);
   await fs.mkdir(directory, { recursive: true });
-  const dest = path.join(directory, `sentinelle_${stamp()}.dump`);
+  const dest = path.join(directory, nouveauNom());
   try {
     await dumpVers(dest);
   } catch (e) {
     await fs.rm(dest, { force: true });
     throw e;
   }
-  await rotate(cfg, directory);
+  if (opts.rotation !== false) await rotate(cfg, directory);
   return dest;
+}
+
+/** Le nom d'une nouvelle sauvegarde, horodaté à la seconde (UTC). */
+export function nouveauNom(): string {
+  return `sentinelle_${stamp()}.dump`;
 }
 
 /**

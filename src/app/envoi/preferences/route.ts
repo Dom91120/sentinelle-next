@@ -7,6 +7,7 @@ import { setConformityCategories } from "@/server/app-settings";
 import { auditRecord } from "@/server/audit";
 import { getSettings, saveSettings } from "@/server/config-store";
 import { backupDatabase, deleteBackup } from "@/server/db-backup";
+import { lancerRestauration } from "@/server/db-restore";
 import { buildDailyDigest } from "@/server/digest";
 import { FEATURES, type FeatureName } from "@/server/features";
 import { flash } from "@/server/flash";
@@ -224,6 +225,15 @@ export async function POST(req: Request) {
             return ok(`Base sauvegardee : ${path.basename(chemin)}`);
           } catch (e) {
             return ko(`Erreur sauvegarde base : ${msg(e)}`);
+          }
+        }
+        case "restore_db_backup": {
+          const name = champ(form, "name");
+          try {
+            await lancerRestauration(await getSettings(), name, user.username);
+            return ok(`Restauration de ${name} lancée. Suivez son avancement ci-dessous.`);
+          } catch (e) {
+            return ko(`Restauration impossible : ${msg(e)}`);
           }
         }
         case "delete_db_backup": {

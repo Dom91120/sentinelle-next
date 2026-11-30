@@ -1,7 +1,7 @@
 import { Icone, Lucide } from "@/components/icones";
 import { ScriptDiffere } from "@/components/scripts";
 import { dateHeure } from "@/lib/libelles";
-import { contextePreferences } from "@/modules/preferences/server";
+import { contextePreferences, type Preferences } from "@/modules/preferences/server";
 import { GestionReferentiels } from "@/modules/referentiels/vues";
 import { requireAdmin } from "@/server/guards";
 import { contextePage } from "@/server/page";
@@ -99,6 +99,63 @@ const ESTIMATION_JS = `(function () {
   }
   champ.addEventListener('input', dire);
   dire();
+})();`;
+
+/* Import d'une sauvegarde : le fichier part brut (pas de formulaire multipart) vers
+   une route hors middleware, avec une barre de progression — plusieurs centaines de
+   Mo. Pendant une restauration, la page se recharge toutes les 5 s pour suivre
+   l'état ; une fois la base remplacée, la session n'existe plus : retour à la
+   connexion. */
+const RESTAURATION_JS = `(function () {
+  if (document.getElementById('restaurationEnCours')) {
+    setTimeout(function () { location.reload(); }, 5000);
+  }
+  var form = document.getElementById('importSauvegarde');
+  if (!form) return;
+  var champ = form.querySelector('input[type=file]');
+  var bouton = form.querySelector('button[type=submit]');
+  var barre = document.getElementById('importProgression');
+  var sortie = document.getElementById('importMessage');
+  function dire(texte, classe) {
+    sortie.textContent = texte;
+    sortie.className = 'small mt-1 ' + (classe || 'text-muted');
+  }
+  form.addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var fichier = champ.files && champ.files[0];
+    if (!fichier) { dire('Choisissez un fichier .dump.', 'text-danger'); return; }
+    var xhr = new XMLHttpRequest();
+    xhr.open('POST', '/envoi/preferences/import-sauvegarde');
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+    xhr.setRequestHeader('X-CSRFToken', form.querySelector('input[name=csrf_token]').value);
+    xhr.setRequestHeader('X-Nom-Fichier', encodeURIComponent(fichier.name));
+    bouton.disabled = true;
+    champ.disabled = true;
+    barre.parentNode.classList.remove('d-none');
+    xhr.upload.addEventListener('progress', function (e) {
+      if (!e.lengthComputable) return;
+      var p = Math.round((e.loaded / e.total) * 100);
+      barre.style.width = p + '%';
+      barre.textContent = p + ' %';
+      dire(p < 100 ? 'Envoi…' : 'Vérification de la sauvegarde (lecture complète)…');
+    });
+    xhr.addEventListener('load', function () {
+      var r = {};
+      try { r = JSON.parse(xhr.responseText); } catch (e) {}
+      if (xhr.status === 200 && r.ok) { location.reload(); return; }
+      bouton.disabled = false;
+      champ.disabled = false;
+      barre.parentNode.classList.add('d-none');
+      dire(r.error || ('Échec de l\\'import (HTTP ' + xhr.status + ').'), 'text-danger');
+    });
+    xhr.addEventListener('error', function () {
+      bouton.disabled = false;
+      champ.disabled = false;
+      barre.parentNode.classList.add('d-none');
+      dire('Connexion interrompue pendant l\\'envoi.', 'text-danger');
+    });
+    xhr.send(fichier);
+  });
 })();`;
 
 const ONGLETS_JS = `(function () {
@@ -248,6 +305,35 @@ const VOILE_JS = "if(location.hash)document.documentElement.classList.add('prefs
 
 function Csrf({ csrf }: { csrf: string }) {
   return <input type="hidden" name="csrf_token" value={csrf} />;
+}
+
+/** L'état de la dernière restauration de la base (en mémoire jusqu'au redémarrage). */
+function EtatRestauration({ r }: { r: NonNullable<Preferences["restauration"]> }) {
+  if (r.etat === "en_cours") {
+    return (
+      <div className="alert alert-warning small py-2" id="restaurationEnCours" role="status">
+        <span className="spinner-border spinner-border-sm me-2" aria-hidden="true" />
+        Restauration de <strong>{r.fichier}</strong> : {r.message} Ne fermez pas cette page ; vous
+        serez déconnecté à la fin.
+      </div>
+    );
+  }
+  const quand = r.fin ? dateHeure(r.fin) : "";
+  return r.etat === "reussie" ? (
+    <div className="alert alert-success small py-2">
+      <Icone bi="bi-check-circle" taille="1em" classes="me-1" />
+      Base restaurée depuis <strong>{r.fichier}</strong> le {quand}. Copie de la base précédente :{" "}
+      {r.securite}.
+    </div>
+  ) : (
+    <div className="alert alert-danger small py-2">
+      <Icone bi="bi-x-circle" taille="1em" classes="me-1" />
+      Échec de la restauration de <strong>{r.fichier}</strong> le {quand} : {r.message}{" "}
+      {r.baseRemplacee
+        ? `La base a été remplacée, mais pas mise à jour : redémarrez l'application. Copie de la base précédente : ${r.securite}.`
+        : "La base n'a pas été modifiée."}
+    </div>
+  );
 }
 
 function Enregistrer({
@@ -1408,8 +1494,9 @@ export default async function PreferencesPage() {
                       </span>
                     )
                   }
-                  aide="Copies de la base, pièces jointes comprises : rétention et sauvegarde manuelle."
+                  aide="Copies de la base, pièces jointes comprises : rétention, sauvegarde manuelle, import et restauration."
                 >
+                  {p.restauration ? <EtatRestauration r={p.restauration} /> : null}
                   <form method="POST" action="/preferences" className="mb-3">
                     <Csrf csrf={csrf} />
                     <input type="hidden" name="action" value="save_backup_keep" />
@@ -1508,6 +1595,21 @@ export default async function PreferencesPage() {
                               </a>
                               <form method="POST" action="/preferences">
                                 <Csrf csrf={csrf} />
+                                <input type="hidden" name="action" value="restore_db_backup" />
+                                <input type="hidden" name="name" value={b.name} />
+                                <button
+                                  type="submit"
+                                  className="btn btn-sm btn-outline-warning py-0 px-1"
+                                  title="Restaurer"
+                                  aria-label="Restaurer"
+                                  disabled={p.restauration?.etat === "en_cours"}
+                                  data-confirm={`Remplacer TOUTE la base par ${b.name} ? Les données actuelles sont d'abord copiées dans une nouvelle sauvegarde ; vous serez ensuite déconnecté.`}
+                                >
+                                  <Icone bi="bi-arrow-counterclockwise" taille="1em" />
+                                </button>
+                              </form>
+                              <form method="POST" action="/preferences">
+                                <Csrf csrf={csrf} />
                                 <input type="hidden" name="action" value="delete_db_backup" />
                                 <input type="hidden" name="name" value={b.name} />
                                 <button
@@ -1529,6 +1631,41 @@ export default async function PreferencesPage() {
                       </small>
                     </>
                   ) : null}
+
+                  <form id="importSauvegarde" className="mt-3 pt-3 border-top">
+                    <Csrf csrf={csrf} />
+                    <label className="form-label small mb-1" htmlFor="importFichier">
+                      Importer une sauvegarde
+                    </label>
+                    <div className="d-flex gap-2" style={{ maxWidth: "32rem" }}>
+                      <input
+                        type="file"
+                        className="form-control form-control-sm"
+                        id="importFichier"
+                        accept=".dump"
+                        required
+                      />
+                      <button type="submit" className="btn btn-sm btn-outline-primary text-nowrap">
+                        <Icone bi="bi-upload" taille="1em" classes="me-1" /> Importer
+                      </button>
+                    </div>
+                    <div className="progress mt-2 d-none" style={{ maxWidth: "32rem" }}>
+                      <div
+                        className="progress-bar"
+                        id="importProgression"
+                        role="progressbar"
+                        style={{ width: "0%" }}
+                      />
+                    </div>
+                    <div className="form-text" id="importMessage">
+                      Un fichier .dump de Sentinelle (sauvegarde ou base/sentinelle.dump d'un export
+                      complet). Il est lu en entier avant d'être accepté, puis rejoint la liste
+                      ci-dessus : le bouton <Icone bi="bi-arrow-counterclockwise" taille="1em" /> le
+                      restaure. Restaurer remplace toute la base, après une copie de sécurité de la
+                      base actuelle ; les secrets de Préférences ne se relisent que si la base
+                      d'origine avait le même BETTER_AUTH_SECRET.
+                    </div>
+                  </form>
                 </Rubrique>
               </div>
               <div className="tab-pane fade" id="pane-secDocuments" role="tabpanel">
@@ -1852,6 +1989,7 @@ export default async function PreferencesPage() {
       <ScriptDiffere code={SECTION_JS} nonce={nonce} />
       <ScriptDiffere code={ESTIMATION_JS} nonce={nonce} />
       <ScriptDiffere code={EXPORT_JS} nonce={nonce} />
+      <ScriptDiffere code={RESTAURATION_JS} nonce={nonce} />
       <ScriptDiffere code={ONGLETS_JS} nonce={nonce} />
     </>
   );

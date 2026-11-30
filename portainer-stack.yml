@@ -1,0 +1,162 @@
+# ============================================================================
+#  Sentinelle — stack Portainer (Web editor)
+#
+#  DEUX images se construisent sur le serveur depuis le clone git :
+#    cd /home/sysadmin/docker/sentinelle/src && git pull
+#    docker build -t sentinelle:local .              # l'application
+#    docker build -t sentinelle-cron:local cron      # le declencheur
+#  puis coller ce fichier dans Portainer → Stacks → Web editor.
+#
+#  Preparer UNE FOIS les emplacements persistants (en SSH). L'application tourne
+#  sous l'UID 10001 (et non plus 1000) ; PostgreSQL gere lui-meme son dossier :
+#    mkdir -p /home/sysadmin/docker/sentinelle/{postgres,instance,backups,inbox}
+#    chown -R 10001:10001 /home/sysadmin/docker/sentinelle/{instance,backups,inbox}
+#
+#  Variables a renseigner dans Portainer (Environment variables) — les quatre
+#  sont OBLIGATOIRES, le deploiement echoue tant qu'il en manque une :
+#    APP_BASE_URL       https://sentinelle.chatillon92.fr
+#    BETTER_AUTH_SECRET 32 octets aleatoires (openssl rand -base64 32)
+#                       Signe les sessions et chiffre les secrets stockes en
+#                       base (SMTP, O365, LDAP, cles d'API). La changer rend ces
+#                       valeurs illisibles. A conserver.
+#    POSTGRES_PASSWORD  mot de passe de la base (openssl rand -hex 24)
+#    CRON_SECRET        secret partage app <-> cron (openssl rand -hex 24)
+#
+#  Le SMTP, l'annuaire LDAP/AD, les seuils, les destinataires d'alerte, les
+#  webhooks et la surveillance CT se reglent toujours dans Preferences et vivent
+#  en base (chiffres).
+#
+#  Base : PostgreSQL 18, dans postgres/. Les migrations s'appliquent toutes
+#  seules au demarrage de l'app (prisma migrate deploy). Sauvegarde automatique
+#  (pg_dump, 01h00) dans backups/. Les documents joints sont en base.
+#
+#  NPM : proxy host vers http://sentinelle_web:3000.
+#
+#  Mise a jour : git pull + les deux docker build, puis dans Portainer
+#  « Update the stack » en laissant « Re-pull image » DECOCHE (images locales,
+#  absentes de tout registre : « pull access denied »).
+#  ⚠ Portainer travaille sur une COPIE de ce fichier : s'il change dans le
+#  depot, le recopier dans l'editeur AVANT de redeployer.
+# ============================================================================
+services:
+  app:
+    image: sentinelle:local
+    container_name: sentinelle_web
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://sentinelle:${POSTGRES_PASSWORD:?definir POSTGRES_PASSWORD}@db:5432/sentinelle?schema=public
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?definir BETTER_AUTH_SECRET (openssl rand -base64 32, non modifiable ensuite sans perdre les secrets chiffres)}
+      # L'adresse par laquelle les agents ATTEIGNENT l'application : liens des
+      # e-mails d'alerte, et origine de confiance des sessions. Une URL en https
+      # fait partir le cookie de session avec l'attribut Secure.
+      APP_BASE_URL: ${APP_BASE_URL:?definir APP_BASE_URL (URL publique complete, https://...)}
+      BETTER_AUTH_URL: ${APP_BASE_URL}
+      NEXT_PUBLIC_APP_URL: ${APP_BASE_URL}
+      CRON_SECRET: ${CRON_SECRET:?definir CRON_SECRET (openssl rand -hex 24)}
+      SESSION_LIFETIME_MINUTES: ${SESSION_LIFETIME_MINUTES:-480}
+      # Derriere NPM, l'IP vue par l'app est celle du proxy : sans ceci, le
+      # blocage anti-bruteforce compterait les echecs de TOUS les postes sur une
+      # seule IP. A laisser "false" si l'app est exposee en direct.
+      TRUST_PROXY: ${TRUST_PROXY:-true}
+      LOGIN_MAX_ATTEMPTS: ${LOGIN_MAX_ATTEMPTS:-5}
+      LOGIN_LOCKOUT_MINUTES: ${LOGIN_LOCKOUT_MINUTES:-15}
+      PASSWORD_MIN_LENGTH: ${PASSWORD_MIN_LENGTH:-8}
+      REQUIRE_2FA_ADMIN: ${REQUIRE_2FA_ADMIN:-false}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-informatique@chatillon92.fr}
+      # Sauvegarde automatique de la base (pg_dump a 01h00), dans le volume.
+      BACKUP_DB_DIR: /backups
+      BACKUP_DB_KEEP: ${BACKUP_DB_KEEP:-14}
+      # Jeton d'ingestion des mails recap de backup (POST /backups/ingest).
+      # Vide = point d'entree desactive.
+      BACKUP_INGEST_TOKEN: ${BACKUP_INGEST_TOKEN:-}
+      # Depot des mails recap de backup, scanne toutes les 30 min. Vide = inactif.
+      BACKUP_INBOX_DIR: ${BACKUP_INBOX_DIR:-}
+      TZ: Europe/Paris
+      # LDAPS avec une autorite interne (Preferences › LDAP accepte aussi un
+      # televersement, stocke dans instance/ldap_ca.pem).
+      # Chemin a saisir dans Preferences › LDAP : /certs/ca.pem
+    volumes:
+      # CA LDAP televersee depuis Preferences.
+      - /home/sysadmin/docker/sentinelle/instance:/app/instance
+      - /home/sysadmin/docker/sentinelle/backups:/backups
+      - /home/sysadmin/docker/sentinelle/inbox:/inbox
+      # Autorité de certification interne, partagée avec bolt
+      - ${CA_CERTS_DIR:?definir CA_CERTS_DIR (dossier de la CA interne sur le serveur)}:/certs:ro
+    networks:
+      - sentinelle_net
+      - containers-lan
+    # Le reverse proxy NPM joint le conteneur via containers-lan
+    # (http://sentinelle_web:3000) : aucun port publie sur l'hote.
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 512
+
+  db:
+    image: postgres:18.6-alpine
+    container_name: sentinelle_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sentinelle
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?definir POSTGRES_PASSWORD}
+      POSTGRES_DB: sentinelle
+      TZ: Europe/Paris
+    volumes:
+      # Image Postgres 18 : le volume se monte sur le PARENT du dossier de donnees.
+      - /home/sysadmin/docker/sentinelle/postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sentinelle -d sentinelle"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    # Joignable uniquement depuis la pile : pas de containers-lan, pas de port.
+    networks:
+      - sentinelle_net
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /run/postgresql
+      - /var/run/postgresql
+    pids_limit: 256
+
+  # Appelle /api/cron/tous toutes les 5 minutes (http://app:3000 : le service
+  # doit garder le nom « app ») ; l'app applique elle-meme les horaires de
+  # chaque tache. UN SEUL exemplaire, sinon alertes en double.
+  cron:
+    image: sentinelle-cron:local
+    container_name: sentinelle_cron
+    restart: unless-stopped
+    depends_on:
+      - app
+    environment:
+      CRON_SECRET: ${CRON_SECRET:?definir CRON_SECRET}
+      # Pour l'export manuel : docker exec --user 10001:10001 sentinelle_cron backup.sh
+      POSTGRES_USER: sentinelle
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?definir POSTGRES_PASSWORD}
+      POSTGRES_DB: sentinelle
+    volumes:
+      - /home/sysadmin/docker/sentinelle/backups:/backups
+    networks:
+      - sentinelle_net
+    cap_drop: [ALL]
+    cap_add: [SETGID, SETUID]
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+    pids_limit: 64
+
+networks:
+  sentinelle_net:
+    name: sentinelle_net
+    driver: bridge
+  containers-lan:
+    external: true

@@ -92,6 +92,11 @@ export default function proxy(request: NextRequest) {
   return response;
 }
 
+// L'import d'une sauvegarde en est exclu : Next.js tronque à 10 Mo le corps d'une
+// requête qui traverse le middleware (la route fait elle-même ses contrôles).
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon\\.ico|.*\\.[^/]+$).*)", "/api/auth/:path*"],
+  matcher: [
+    "/((?!_next/static|_next/image|favicon\\.ico|envoi/preferences/import-sauvegarde|.*\\.[^/]+$).*)",
+    "/api/auth/:path*",
+  ],
 };
