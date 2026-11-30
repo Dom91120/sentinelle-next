@@ -37,7 +37,9 @@ export default async function UpdateDetail({ params }: { params: Promise<{ id: s
   const [histories, voisins, ctx, snooze] = await Promise.all([
     prisma.updateHistory.findMany({ where: { updateId: id }, orderBy: { performedAt: "desc" } }),
     voisinsDe("systemUpdate", id, page),
-    peutEditer ? formContext() : Promise.resolve({ assets: [], prestataires: [] }),
+    peutEditer
+      ? formContext()
+      : Promise.resolve({ assets: [], prestataires: [], utilisateurs: [] }),
     getActiveSnooze("update", id),
   ]);
   const couleur = updateStatusColor(update);

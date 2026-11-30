@@ -16,6 +16,7 @@ import { isoDate } from "@/lib/forms-util";
 import { dateCourte } from "@/lib/libelles";
 import { ENV_CHOICES, formContext, KIND_CHOICES } from "@/modules/inventory/server";
 import { QaModalSupplier } from "@/modules/suppliers/vues";
+import type { UtilisateurInterne } from "@/modules/users/server";
 import type { CurrentUser } from "@/server/guards";
 
 export type EquipementComplet = Equipment & {
@@ -27,6 +28,7 @@ export type FormProps = {
   item: Equipment | null;
   famille: string;
   suppliers: Supplier[];
+  utilisateurs: UtilisateurInterne[];
   critLabels: Record<number, string>;
   user: CurrentUser;
   csrf: string;
@@ -97,10 +99,13 @@ export function CorpsChamps({
   rapide = false,
   prefixe = "",
   tousTypes = false,
+  utilisateurs = [],
 }: {
   item: Equipment | null;
   famille: string;
   suppliers: Supplier[];
+  /** Comptes Sentinelle, pour le référent technique. */
+  utilisateurs?: UtilisateurInterne[];
   critLabels: Record<number, string>;
   /** Le bouton + à côté du fournisseur (modale fournisseur à monter par l'appelant). */
   plusFournisseur: boolean;
@@ -181,6 +186,24 @@ export function CorpsChamps({
             </select>
           </div>
         </div>
+        {/* Référent technique : proposé par défaut dans « réalisé par » de ses mises à jour. */}
+        <div className="row g-3 mb-3">
+          <div className="col-md-4">
+            <label className="form-label small fw-medium">Référent technique</label>
+            <select
+              {...nomChamp("tech_referent_id", rapide)}
+              className="form-select"
+              defaultValue={item?.techReferentId ?? ""}
+            >
+              <option value="">—</option>
+              {utilisateurs.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.nom}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
         <div className="row g-3 mb-3">
           <Champ
             rapide={rapide}
@@ -215,13 +238,16 @@ export function CorpsChamps({
             placeholder="outil"
           />
         </div>
-        <div className="kind-section" data-kinds={groupes.virtualisation}>
+        {/* Hôte et hyperviseur : VM ; processeurs, mémoire et disques : VM et serveurs
+            physiques (inventaire des ressources). */}
+        <div className="kind-section" data-kinds={groupes.ressources}>
           <div className="row g-3 mb-3">
             <Champ
               rapide={rapide}
               label="Serveur hôte"
               name="host_server"
               value={val("hostServer")}
+              kinds={groupes.virtualisation}
             />
             <Champ
               rapide={rapide}
@@ -230,10 +256,11 @@ export function CorpsChamps({
               value={val("hypervisor")}
               col="col-md-2"
               placeholder="VMware/HV"
+              kinds={groupes.virtualisation}
             />
             <Champ
               rapide={rapide}
-              label="vCPU"
+              label="(v)CPU"
               name="vcpu"
               value={val("vcpu")}
               type="number"
@@ -577,6 +604,7 @@ export function FormCorps({
   item,
   famille,
   suppliers,
+  utilisateurs,
   critLabels,
   user,
   csrf,
@@ -598,6 +626,7 @@ export function FormCorps({
             item={item}
             famille={famille}
             suppliers={suppliers}
+            utilisateurs={utilisateurs}
             critLabels={critLabels}
             plusFournisseur={user.canEdit("suppliers")}
           />
@@ -638,6 +667,7 @@ export async function QaModalEquipment({ csrf }: { csrf: string }) {
           item={null}
           famille="serveurs"
           suppliers={ctx.suppliers}
+          utilisateurs={ctx.utilisateurs}
           critLabels={ctx.critLabels}
           plusFournisseur={false}
           rapide
@@ -667,7 +697,14 @@ function Coche({ libelle }: { libelle: string }) {
 }
 
 /** inventory/_synthese.html */
-export function Synthese({ item }: { item: EquipementComplet }) {
+export function Synthese({
+  item,
+  referent,
+}: {
+  item: EquipementComplet;
+  /** Nom du référent technique (compte Sentinelle). */
+  referent?: string | null;
+}) {
   const porte = (g: string) => equipmentPorte(item.kind, g);
   const osComplet = `${item.os ?? ""}${item.osVersion ? ` ${item.osVersion}` : ""}`.trim();
   const stockage = [item.hdd1Go, item.hdd2Go, item.hdd3Go].filter((x) => x).join(" / ");
@@ -683,6 +720,7 @@ export function Synthese({ item }: { item: EquipementComplet }) {
           <Lu label="Type" valeur={kindLabel(item)} />
           <Lu label="Env." valeur={envLabel(item)} titre="Environnement" />
           <Lu label="Rôle principal" valeur={item.rolePrincipal} />
+          <Lu label="Référent" valeur={referent ?? null} titre="Référent technique" facultatif />
         </Rangee>
         <Rangee>
           <Lu
@@ -749,11 +787,15 @@ export function Synthese({ item }: { item: EquipementComplet }) {
           </>
         ) : null}
 
-        {porte("virtualisation") ? (
+        {porte("ressources") ? (
           <Rangee>
-            <Lu label="Serveur hôte" valeur={item.hostServer} />
-            <Lu label="Hyperviseur" valeur={item.hypervisor} />
-            <Lu label="vCPU" valeur={item.vcpu} />
+            {porte("virtualisation") ? (
+              <>
+                <Lu label="Serveur hôte" valeur={item.hostServer} />
+                <Lu label="Hyperviseur" valeur={item.hypervisor} />
+              </>
+            ) : null}
+            <Lu label={porte("virtualisation") ? "vCPU" : "CPU"} valeur={item.vcpu} />
             <Lu label="RAM (Go)" valeur={item.ramGo} />
             <Lu label="Stockage (Go)" valeur={stockage} />
           </Rangee>

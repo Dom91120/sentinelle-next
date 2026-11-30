@@ -1,5 +1,11 @@
 import { coche } from "@/lib/forms-util";
-import { depuisFormulaire, enregistrerSaisie, nomDe } from "@/modules/updates/server";
+import { aujourdhui } from "@/lib/libelles";
+import {
+  depuisFormulaire,
+  enregistrerSaisie,
+  nomDe,
+  reporterMajOs,
+} from "@/modules/updates/server";
 import { prisma } from "@/server/db";
 import { requireEdit } from "@/server/guards";
 import { idDe, pasTrouve, redirigerAvecMessage, traiterFormulaire } from "@/server/http";
@@ -14,11 +20,17 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const user = await requireEdit("updates");
     const update = await prisma.systemUpdate.findUnique({ where: { id }, select: { id: true } });
     if (!update) return pasTrouve();
-    const name = nomDe(form);
+    const name = await nomDe(form);
     if (!name)
       return redirigerAvecMessage(`/updates/${id}#details`, "Le nom est obligatoire.", "danger");
     const effectuee = coche(form, "done");
-    await enregistrerSaisie(id, await depuisFormulaire(form, name), effectuee, user.username);
+    const saisie = await depuisFormulaire(form, name);
+    await enregistrerSaisie(id, saisie, effectuee, user.username);
+    await reporterMajOs(
+      saisie.equipmentId,
+      saisie.osUpdates,
+      saisie.lastUpdate ?? (effectuee ? aujourdhui() : null),
+    );
     invalidateNavCounts();
     return redirigerAvecMessage(
       `/updates/${id}`,

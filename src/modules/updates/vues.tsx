@@ -11,6 +11,7 @@ import {
   type Asset,
   cibleValeur,
   cleanUpdater,
+  estOsServeur,
   type Prestataire,
   STATUS_LABELS,
   TYPE_CHOICES,
@@ -18,6 +19,7 @@ import {
   UPDATER_CHOICES,
   UPDATER_LABELS,
 } from "@/modules/updates/server";
+import type { UtilisateurInterne } from "@/modules/users/server";
 import type { CurrentUser } from "@/server/guards";
 
 export type UpdateComplete = SystemUpdate & {
@@ -67,6 +69,46 @@ const PICKER_JS = `(function () {
     var picker = document.getElementById('assetPicker');
     var nameInput = document.getElementById('assetName');
     if (!typeSel || !picker || !nameInput) return;
+    var form = nameInput.form;
+    var actuelle = form.querySelector('[name="current_version"]');
+    var derniere = form.querySelector('[name="latest_version"]');
+    var autres = document.getElementById('autresServeurs');
+    var blocAutres = document.getElementById('blocAutresServeurs');
+    var blocOs = document.getElementById('blocOs');
+    var personne = document.getElementById('updatedByPerson');
+    var qui = document.getElementById('updaterType');
+    var OS_SERVEUR = /windows|linux|debian|ubuntu|red ?hat|rhel|centos|rocky|alma|suse/i;
+    // Nom proposé : « <application ou matériel> <version> », tant que le nom n'a pas été
+    // saisi à la main (un nom vide ou égal au nom proposé reste automatique).
+    function propose() {
+        var opt = picker.selectedOptions[0];
+        if (!opt || !opt.value) return '';
+        var v = (derniere && derniere.value.trim()) || (actuelle && actuelle.value.trim()) || '';
+        return (opt.text + ' ' + v).trim();
+    }
+    var auto = !nameInput.value.trim() || nameInput.value.trim() === propose();
+    nameInput.addEventListener('input', function () { auto = !nameInput.value.trim(); });
+    function renommer() { if (auto) nameInput.value = propose(); }
+    // Défaut de « réalisé par » (interne) : le référent technique de la fiche choisie, tant que
+    // la personne n'a pas été choisie à la main.
+    var personneAuto = personne && !personne.value;
+    if (personne) personne.addEventListener('change', function () { personneAuto = !personne.value; });
+    function referent() {
+        var opt = picker.selectedOptions[0];
+        if (!personne || !personneAuto || !opt || !opt.dataset.referent) return;
+        if (qui && qui.value !== 'interne') return;
+        personne.value = opt.dataset.referent;
+    }
+    // Serveur Windows / Linux : « MAJ OS » et « Patch sécurité ».
+    function os() {
+        if (!blocOs) return;
+        var opt = picker.selectedOptions[0];
+        var serveur = typeSel.value === 'system' && opt && OS_SERVEUR.test(opt.dataset.os || '');
+        blocOs.hidden = !serveur;
+        if (!serveur) blocOs.querySelectorAll('input').forEach(function (i) {
+            if (i.type === 'checkbox') i.checked = false; else i.value = '';
+        });
+    }
     function filterPicker() {
         var want = typeSel.value;
         Array.prototype.forEach.call(picker.options, function (o) {
@@ -74,12 +116,24 @@ const PICKER_JS = `(function () {
             o.hidden = (o.dataset.type !== want);
         });
         if (picker.selectedOptions[0] && picker.selectedOptions[0].hidden) picker.value = '';
+        if (blocAutres) {
+            blocAutres.hidden = want !== 'system';
+            if (want !== 'system') Array.prototype.forEach.call(autres.options, function (o) { o.selected = false; });
+        }
+        autresSansPremier();
+        os();
     }
-    picker.addEventListener('change', function () {
-        var opt = picker.selectedOptions[0];
-        if (opt && opt.value && !nameInput.value.trim()) nameInput.value = opt.text;
-    });
-    typeSel.addEventListener('change', filterPicker);
+    function autresSansPremier() {
+        if (!autres) return;
+        Array.prototype.forEach.call(autres.options, function (o) {
+            var memeQuePremier = picker.value === 'system:' + o.value;
+            o.hidden = memeQuePremier;
+            if (memeQuePremier) o.selected = false;
+        });
+    }
+    picker.addEventListener('change', function () { renommer(); referent(); autresSansPremier(); os(); });
+    [actuelle, derniere].forEach(function (c) { if (c) c.addEventListener('input', renommer); });
+    typeSel.addEventListener('change', function () { filterPicker(); renommer(); });
     filterPicker();
 })();
 (function () {
@@ -87,7 +141,7 @@ const PICKER_JS = `(function () {
     var label = document.getElementById('updatedByLabel');
     if (!qui || !label) return;
     var controles = {
-        interne: { el: document.getElementById('updatedByPerson'), libelle: 'Nom de la personne' },
+        interne: { el: document.getElementById('updatedByPerson'), libelle: 'Personne' },
         prestataire: { el: document.getElementById('updatedBySupplier'), libelle: 'Prestataire' },
         autre: { el: document.getElementById('updatedByOther'), libelle: 'Intervenant' }
     };
@@ -108,7 +162,7 @@ const PICKER_JS = `(function () {
 
 /** Le contrôle « intervenant » affiché pour chaque choix de « Réalisée par ». */
 const INTERVENANT: Record<string, { id: string; libelle: string }> = {
-  interne: { id: "updatedByPerson", libelle: "Nom de la personne" },
+  interne: { id: "updatedByPerson", libelle: "Personne" },
   prestataire: { id: "updatedBySupplier", libelle: "Prestataire" },
   autre: { id: "updatedByOther", libelle: "Intervenant" },
 };
@@ -124,6 +178,7 @@ export type FormProps = {
   update: SystemUpdate | null;
   assets: Asset[];
   prestataires: Prestataire[];
+  utilisateurs: UtilisateurInterne[];
   user: CurrentUser;
   csrf: string;
   nonce?: string;
@@ -139,6 +194,7 @@ export function FormCorps({
   update,
   assets,
   prestataires,
+  utilisateurs,
   user,
   csrf,
   nonce,
@@ -148,6 +204,17 @@ export function FormCorps({
 }: FormProps) {
   const qui = cleanUpdater(update?.updaterType);
   const intervenant = update?.updatedBy ?? "";
+  // Interne : le compte rattaché ; un nom saisi autrefois sans compte reste proposé tel quel.
+  const personne = qui === "interne" ? (update?.updatedById ?? (intervenant ? "legacy" : "")) : "";
+  const serveurs = assets.filter((a) => a.assetType === "system");
+  const fiche = update
+    ? assets.find((a) =>
+        update.equipmentId
+          ? a.assetType === "system" && a.id === update.equipmentId
+          : a.assetType === "application" && a.id === update.softwareId,
+      )
+    : undefined;
+  const osServeur = update?.systemType === "system" && estOsServeur(fiche?.os);
   // État initial du bloc de marquage ; le script le suit ensuite pendant la saisie.
   const aMarquer = update
     ? nouvelleVersionDisponible(update.currentVersion, update.latestVersion)
@@ -171,19 +238,8 @@ export function FormCorps({
           <input type="hidden" name="csrf_token" value={csrf} />
           <div className="data-card mb-3">
             <RubriqueForm titre="Mise à jour" icone="bi-arrow-up-circle" couleur="sky">
+              {/* Type et fiche d'abord : le nom se propose ensuite tout seul. */}
               <div className="row">
-                <div className="col-md mb-3">
-                  <label className="form-label fw-medium">Nom *</label>
-                  <input
-                    type="text"
-                    name="name"
-                    id="assetName"
-                    className="form-control"
-                    required
-                    defaultValue={update?.name ?? ""}
-                    placeholder="Libellé de la mise à jour"
-                  />
-                </div>
                 <div className="col-md-auto mb-3">
                   <label className="form-label fw-medium">Type</label>
                   <select
@@ -215,11 +271,56 @@ export function FormCorps({
                         key={cibleValeur(a.assetType, a.id)}
                         value={cibleValeur(a.assetType, a.id)}
                         data-type={a.assetType}
+                        data-os={a.os ?? undefined}
+                        data-referent={a.referentId ?? undefined}
                       >
                         {a.name}
                       </option>
                     ))}
                   </select>
+                </div>
+                {/* Création d'une MAJ matériel : les mêmes informations pour d'autres serveurs
+                    (une mise à jour par serveur). */}
+                {!update ? (
+                  <div className="col-md mb-3" id="blocAutresServeurs" hidden>
+                    <label className="form-label fw-medium" htmlFor="autresServeurs">
+                      Appliquer aussi à
+                    </label>
+                    <select
+                      name="autres_serveurs"
+                      id="autresServeurs"
+                      className="form-select"
+                      multiple
+                      size={Math.min(6, Math.max(3, serveurs.length))}
+                    >
+                      {serveurs.map((s) => (
+                        <option key={s.id} value={s.id} data-os={s.os ?? undefined}>
+                          {s.name}
+                          {s.os ? ` — ${s.os}` : ""}
+                        </option>
+                      ))}
+                    </select>
+                    <div className="form-text">
+                      Ctrl + clic pour en choisir plusieurs : une mise à jour est créée pour chaque
+                      serveur.
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+              <div className="row">
+                <div className="col-md mb-3">
+                  <label className="form-label fw-medium" htmlFor="assetName">
+                    Nom *
+                  </label>
+                  <input
+                    type="text"
+                    name="name"
+                    id="assetName"
+                    className="form-control"
+                    required
+                    defaultValue={update?.name ?? ""}
+                    placeholder="Proposé d'après la fiche et la version"
+                  />
                 </div>
               </div>
               <div className="row">
@@ -299,6 +400,48 @@ export function FormCorps({
                   </>
                 ) : null}
               </div>
+              {/* Serveur Windows / Linux : ce qui a été passé, et quand. */}
+              <div className="row" id="blocOs" hidden={!osServeur}>
+                <div className="col-md-auto mb-3 text-center">
+                  <label className="form-label fw-medium d-block" htmlFor="upd_os">
+                    Mises à jour OS
+                  </label>
+                  <input
+                    type="checkbox"
+                    className="form-check-input"
+                    name="os_updates"
+                    id="upd_os"
+                    defaultChecked={update?.osUpdates ?? false}
+                  />
+                </div>
+                <div className="col-md-auto mb-3 text-center">
+                  <label className="form-label fw-medium d-block" htmlFor="upd_patch">
+                    Patch sécurité
+                  </label>
+                  <input
+                    type="checkbox"
+                    className="form-check-input"
+                    name="security_patch"
+                    id="upd_patch"
+                    defaultChecked={update?.securityPatch ?? false}
+                  />
+                </div>
+                <div className="col-md-auto mb-3">
+                  <label
+                    className="form-label fw-medium"
+                    htmlFor="upd_os_date"
+                    title="Date de passage des mises à jour : avance aussi la date « MAJ OS » du serveur"
+                  >
+                    Passées le
+                  </label>
+                  <input
+                    type="date"
+                    name="os_date"
+                    id="upd_os_date"
+                    className="form-control l-date"
+                  />
+                </div>
+              </div>
               <div className="row">
                 <div className="col-md-auto mb-3">
                   <label className="form-label fw-medium" htmlFor="updaterType">
@@ -328,17 +471,29 @@ export function FormCorps({
                   >
                     {INTERVENANT[qui].libelle}
                   </label>
-                  <input
-                    type="text"
-                    name="updated_by"
+                  {/* Interne : un compte Sentinelle ; par défaut le référent technique de la
+                      fiche choisie (le script le propose au choix de la fiche). */}
+                  <select
+                    name="updated_by_id"
                     id="updatedByPerson"
-                    data-ad-search=""
-                    className="form-control"
-                    defaultValue={valeur("interne")}
-                    placeholder="Rechercher dans l'annuaire (AD)..."
+                    className="form-select"
+                    defaultValue={personne}
                     hidden={qui !== "interne"}
                     disabled={qui !== "interne"}
-                  />
+                  >
+                    <option value="">— Sélectionner une personne —</option>
+                    {personne === "legacy" ? (
+                      <option value="legacy">{intervenant} (saisie libre)</option>
+                    ) : null}
+                    {utilisateurs.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.nom}
+                      </option>
+                    ))}
+                  </select>
+                  {personne === "legacy" ? (
+                    <input type="hidden" name="updated_by_legacy" value={intervenant} />
+                  ) : null}
                   <select
                     name="updated_by"
                     id="updatedBySupplier"
@@ -426,6 +581,12 @@ export function Synthese({ update }: { update: UpdateComplete }) {
             titre="Dernière mise à jour"
           />
         </Rangee>
+        {update.osUpdates || update.securityPatch ? (
+          <Rangee>
+            <Lu label="MAJ OS" valeur={update.osUpdates ? "Oui" : "Non"} />
+            <Lu label="Patch sécurité" valeur={update.securityPatch ? "Oui" : "Non"} />
+          </Rangee>
+        ) : null}
       </Rubrique>
 
       {update.software || eq ? (

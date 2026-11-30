@@ -7,6 +7,7 @@ import {
   equipmentFamily,
 } from "@/lib/constantes";
 import { parseDate, parseFloat_, parseInt_ } from "@/lib/forms-util";
+import { utilisateursInternes } from "@/modules/users/server";
 import { prisma } from "@/server/db";
 
 export const KIND_CHOICES: [string, string][] = Object.entries(EQUIPMENT_KIND_LABELS);
@@ -105,6 +106,7 @@ export function depuisFormulaire(f: FormData): Prisma.EquipmentUncheckedCreateIn
     backup2: txt(f, "backup2"),
     backup2Freq: txt(f, "backup2_freq"),
     observations: txt(f, "observations"),
+    techReferentId: txt(f, "tech_referent_id"),
   };
 }
 
@@ -112,11 +114,19 @@ export async function formContext(
   item: { kind: string | null } | null,
   familleUrl?: string | null,
 ) {
-  const suppliers = await prisma.supplier.findMany({
-    where: { isActive: true },
-    orderBy: { name: "asc" },
-  });
-  return { famille: familleDemandee(item, familleUrl), suppliers, critLabels: CRITICALITY_LABELS };
+  const [suppliers, utilisateurs] = await Promise.all([
+    prisma.supplier.findMany({
+      where: { isActive: true },
+      orderBy: { name: "asc" },
+    }),
+    utilisateursInternes(),
+  ]);
+  return {
+    famille: familleDemandee(item, familleUrl),
+    suppliers,
+    utilisateurs,
+    critLabels: CRITICALITY_LABELS,
+  };
 }
 
 export type FormContext = Awaited<ReturnType<typeof formContext>>;

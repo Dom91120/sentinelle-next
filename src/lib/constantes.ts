@@ -173,6 +173,8 @@ export const EQUIPMENT_KIND_GROUPS: Record<string, readonly string[]> = {
   vlan: ["vm", "network"],
   supervision: ["physical", "nas", "storage", "network"],
   virtualisation: ["vm"],
+  /** Processeurs, mémoire et disques : VM et serveurs physiques. */
+  ressources: ["vm", "physical"],
   services: ["vm", "physical"],
   usage: ["nas", "storage"],
   pra: ["physical", "storage"],

@@ -140,7 +140,10 @@ export default async function InventoryDetail({ params }: { params: Promise<{ id
                   {reasons.join(" · ")}
                 </div>
               ) : null}
-              <Synthese item={item} />
+              <Synthese
+                item={item}
+                referent={ctx.utilisateurs.find((u) => u.id === item.techReferentId)?.nom}
+              />
             </div>
             {item.supplier ? (
               <div className="col-lg-3">

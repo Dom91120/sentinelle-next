@@ -4,8 +4,10 @@ import {
   badgeVersion,
   commentaireMarquage,
   donneesSimples,
+  estOsServeur,
   filtresLigne,
   marquage,
+  nomAutomatique,
   statutEnregistre,
 } from "./server";
 
@@ -137,5 +139,21 @@ describe("filtresLigne", () => {
     expect(filtresLigne({ status: "up_to_date", currentVersion: "3", latestVersion: "3" })).toBe(
       "success",
     );
+  });
+});
+
+describe("nom automatique et serveurs Windows / Linux", () => {
+  it("le nom reprend la fiche et la version", () => {
+    expect(nomAutomatique("GLPI", "10.0.18")).toBe("GLPI 10.0.18");
+    expect(nomAutomatique(" SRV-APP01 ", "")).toBe("SRV-APP01");
+    expect(nomAutomatique("SRV-APP01", null)).toBe("SRV-APP01");
+  });
+
+  it("reconnaît un OS Windows ou Linux", () => {
+    expect(estOsServeur("Windows Server 2022")).toBe(true);
+    expect(estOsServeur("Debian 12")).toBe(true);
+    expect(estOsServeur("Red Hat Enterprise Linux 9")).toBe(true);
+    expect(estOsServeur("FortiOS 7.2")).toBe(false);
+    expect(estOsServeur(null)).toBe(false);
   });
 });

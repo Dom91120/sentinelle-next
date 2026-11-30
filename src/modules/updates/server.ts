@@ -4,6 +4,7 @@ import type { Statut } from "@/lib/constantes";
 import { champ, champOuNull, coche, parseDate } from "@/lib/forms-util";
 import { aujourdhui, dateCourte } from "@/lib/libelles";
 import { nouvelleVersionDisponible, updateEffectiveStatus } from "@/lib/statuts";
+import { utilisateursInternes } from "@/modules/users/server";
 import { auditRecord } from "@/server/audit";
 import { prisma } from "@/server/db";
 
@@ -37,7 +38,25 @@ export function cleanUpdater(value: unknown): string {
 }
 
 export type AssetType = "application" | "system";
-export type Asset = { id: number; name: string; assetType: AssetType };
+export type Asset = {
+  id: number;
+  name: string;
+  assetType: AssetType;
+  /** Système d'exploitation (matériel) : Windows / Linux ouvre « MAJ OS » et « Patch sécurité ». */
+  os?: string | null;
+  /** Le référent technique (compte Sentinelle) : « réalisé par » proposé par défaut. */
+  referentId?: string | null;
+};
+
+/** Un serveur Windows ou Linux (d'après le libellé de son OS). */
+export function estOsServeur(os: string | null | undefined): boolean {
+  return /windows|linux|debian|ubuntu|red ?hat|rhel|centos|rocky|alma|suse/i.test(os ?? "");
+}
+
+/** Le nom proposé pour une mise à jour : « <application ou matériel> <version> ». */
+export function nomAutomatique(fiche: string, version: string | null | undefined): string {
+  return [fiche.trim(), (version ?? "").trim()].filter(Boolean).join(" ");
+}
 
 /** La valeur du sélecteur « Matériel / Application » pour une fiche. */
 export function cibleValeur(assetType: AssetType, id: number): string {
@@ -46,36 +65,59 @@ export function cibleValeur(assetType: AssetType, id: number): string {
 
 /** Les fiches proposées par le sélecteur : logiciels métiers (application) et équipements (système). */
 export async function activeAssets(): Promise<Asset[]> {
-  const [apps, systems] = await Promise.all([
+  const [apps, systems, comptes] = await Promise.all([
     prisma.software.findMany({
       where: { isActive: true },
       orderBy: { name: "asc" },
-      select: { id: true, name: true },
+      select: { id: true, name: true, techResponsible: true, techResponsibleEmail: true },
     }),
     prisma.equipment.findMany({
       where: { isActive: true },
       orderBy: { name: "asc" },
-      select: { id: true, name: true },
+      select: { id: true, name: true, os: true, osVersion: true, techReferentId: true },
     }),
+    prisma.user.findMany({ select: { id: true, email: true, name: true, username: true } }),
   ]);
+  // Le responsable technique d'un logiciel est un texte (nom, courriel) : on le rapproche
+  // d'un compte Sentinelle par le courriel, sinon par le nom ou l'identifiant.
+  const bas = (s: string | null | undefined) => (s ?? "").trim().toLowerCase();
+  const referentLogiciel = (s: (typeof apps)[number]): string | null =>
+    comptes.find(
+      (u) =>
+        (s.techResponsibleEmail && bas(u.email) === bas(s.techResponsibleEmail)) ||
+        (s.techResponsible &&
+          (bas(u.name) === bas(s.techResponsible) || bas(u.username) === bas(s.techResponsible))),
+    )?.id ?? null;
   return [
-    ...apps.map((s) => ({ id: s.id, name: s.name, assetType: "application" as const })),
-    ...systems.map((e) => ({ id: e.id, name: e.name, assetType: "system" as const })),
+    ...apps.map((s) => ({
+      id: s.id,
+      name: s.name,
+      assetType: "application" as const,
+      referentId: referentLogiciel(s),
+    })),
+    ...systems.map((e) => ({
+      id: e.id,
+      name: e.name,
+      assetType: "system" as const,
+      os: [e.os, e.osVersion].filter(Boolean).join(" ") || null,
+      referentId: e.techReferentId,
+    })),
   ];
 }
 
 export type Prestataire = { id: number; name: string };
 
 export async function formContext() {
-  const [assets, prestataires] = await Promise.all([
+  const [assets, prestataires, utilisateurs] = await Promise.all([
     activeAssets(),
     prisma.supplier.findMany({
       where: { isActive: true },
       orderBy: { name: "asc" },
       select: { id: true, name: true },
     }),
+    utilisateursInternes(),
   ]);
-  return { assets, prestataires };
+  return { assets, prestataires, utilisateurs };
 }
 
 export type FormContext = Awaited<ReturnType<typeof formContext>>;
@@ -105,23 +147,101 @@ export async function depuisFormulaire(f: FormData, name: string) {
   const [softwareId, equipmentId] = await cible(f.get("target"));
   const currentVersion = champOuNull(f, "current_version");
   const latestVersion = champOuNull(f, "latest_version");
+  const systemType = cleanType(f.get("system_type"));
+  const updaterType = cleanUpdater(f.get("updater_type"));
+  // Interne : un compte Sentinelle, dont le nom est recopié dans updatedBy (listes, historique).
+  // « legacy » garde le nom saisi autrefois en texte libre (annuaire), sans compte rattaché.
+  let updatedById: string | null = null;
+  let updatedBy = champOuNull(f, "updated_by");
+  if (updaterType === "interne") {
+    const choix = champOuNull(f, "updated_by_id");
+    if (choix === "legacy") updatedBy = champOuNull(f, "updated_by_legacy");
+    else {
+      const compte = choix
+        ? await prisma.user.findUnique({
+            where: { id: choix },
+            select: { id: true, name: true, username: true },
+          })
+        : null;
+      updatedById = compte?.id ?? null;
+      updatedBy = compte ? compte.name.trim() || compte.username : null;
+    }
+  }
+  // MAJ OS / patch de sécurité : seulement pour un matériel. Leur « date de passage » vaut
+  // date de mise à jour quand « Date MAJ » n'est pas saisie (à la création, notamment).
+  const materiel = systemType === "system";
+  const osUpdates = materiel && coche(f, "os_updates");
+  const securityPatch = materiel && coche(f, "security_patch");
+  const lastUpdate =
+    parseDate(f.get("last_update")) ??
+    (osUpdates || securityPatch ? parseDate(f.get("os_date")) : null);
   return {
     name,
-    systemType: cleanType(f.get("system_type")),
+    systemType,
     currentVersion,
     latestVersion,
     status: statutEnregistre(coche(f, "critical"), currentVersion, latestVersion),
-    lastUpdate: parseDate(f.get("last_update")),
-    updaterType: cleanUpdater(f.get("updater_type")),
-    updatedBy: champOuNull(f, "updated_by"),
+    lastUpdate,
+    updaterType,
+    updatedBy,
+    updatedById,
+    osUpdates,
+    securityPatch,
     description: typeof f.get("description") === "string" ? (f.get("description") as string) : null,
     softwareId,
     equipmentId,
   };
 }
 
-export function nomDe(f: FormData): string {
-  return champ(f, "name");
+/** Le nom saisi ; vide, il se déduit de la fiche choisie et de la version. */
+export async function nomDe(f: FormData): Promise<string> {
+  const saisi = champ(f, "name");
+  if (saisi) return saisi;
+  const [softwareId, equipmentId] = await cible(f.get("target"));
+  const fiche = softwareId
+    ? await prisma.software.findUnique({ where: { id: softwareId }, select: { name: true } })
+    : equipmentId
+      ? await prisma.equipment.findUnique({ where: { id: equipmentId }, select: { name: true } })
+      : null;
+  if (!fiche) return "";
+  return nomAutomatique(
+    fiche.name,
+    champOuNull(f, "latest_version") ?? champOuNull(f, "current_version"),
+  );
+}
+
+/** Les serveurs en plus du premier (création d'une MAJ matériel) : une mise à jour chacun. */
+export async function serveursEnPlus(f: FormData, dejaChoisi: number | null): Promise<number[]> {
+  const ids = [
+    ...new Set(
+      f
+        .getAll("autres_serveurs")
+        .map((v) => Number.parseInt(String(v), 10))
+        .filter((n) => Number.isInteger(n) && n > 0 && n !== dejaChoisi),
+    ),
+  ];
+  if (!ids.length) return [];
+  const trouves = await prisma.equipment.findMany({
+    where: { id: { in: ids }, isActive: true },
+    select: { id: true, name: true },
+    orderBy: { name: "asc" },
+  });
+  return trouves.map((e) => e.id);
+}
+
+/** Une MAJ OS passée (case cochée, date connue) avance la date « MAJ OS » du serveur. */
+export async function reporterMajOs(
+  equipmentId: number | null,
+  osUpdates: boolean,
+  date: Date | null,
+): Promise<void> {
+  if (!equipmentId || !osUpdates || !date) return;
+  const e = await prisma.equipment.findUnique({
+    where: { id: equipmentId },
+    select: { osLastUpdate: true },
+  });
+  if (e && (!e.osLastUpdate || e.osLastUpdate.getTime() < date.getTime()))
+    await prisma.equipment.update({ where: { id: equipmentId }, data: { osLastUpdate: date } });
 }
 
 /** Ce qu'écrit « Marquer à jour » : la version actuelle rejoint la dernière disponible (ou
