@@ -1,5 +1,6 @@
 import { ChargeurScripts } from "@/components/chargeur-scripts";
 import { Icone } from "@/components/icones";
+import { versionnee } from "@/server/version-fichier";
 
 /**
  * Un script différé : rendu inerte (`type="text/x-differe"`), rejoué par
@@ -17,7 +18,18 @@ export function ScriptDiffere({
   nonce?: string;
   rang?: 1 | 2;
 }) {
-  if (src) return <script type="text/x-differe" data-src={src} data-rang={rang} nonce={nonce} />;
+  if (src) {
+    // Le fichier part au téléchargement dès l'arrivée du HTML (préchargement), en parallèle
+    // des autres : le rejeu, après l'hydratation, le trouve déjà en cache au lieu de le
+    // demander à son tour, l'un après l'autre.
+    const url = versionnee(src);
+    return (
+      <>
+        <link rel="preload" as="script" href={url} nonce={nonce} />
+        <script type="text/x-differe" data-src={url} data-rang={rang} nonce={nonce} />
+      </>
+    );
+  }
   return (
     <script
       type="text/x-differe"

@@ -31,7 +31,18 @@ const nextConfig: NextConfig = {
   // X-Content-Type-Options, X-Frame-Options, Referrer-Policy, Permissions-Policy).
   // La CSP porte un nonce par réponse et se construit dans le middleware (src/proxy.ts).
   async headers() {
+    // Scripts, styles et fichiers vendor appelés avec une empreinte de version (?v=…,
+    // src/server/version-fichier.ts) : leur contenu ne change jamais à adresse égale, le
+    // navigateur les garde un an sans les redemander. Sans empreinte : comportement par défaut.
+    const enCache = (source: string) => ({
+      source,
+      has: [{ type: "query" as const, key: "v" }],
+      headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+    });
     return [
+      enCache("/js/:path*"),
+      enCache("/css/:path*"),
+      enCache("/vendor/:path*"),
       {
         source: "/:path*",
         headers: [
