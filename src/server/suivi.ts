@@ -14,7 +14,6 @@ import {
   CRITICALITY_LABELS,
   ENVIRONMENT_LABELS,
   EQUIPMENT_KIND_LABELS,
-  equipmentFamily,
 } from "@/lib/constantes";
 import { aujourdhui, dateCourte, delai, statusLabel } from "@/lib/libelles";
 import {
@@ -29,7 +28,6 @@ import {
   certificateUsageLabel,
   contractActionDeadline,
   contractKindLabel,
-  warrantyStatus,
 } from "@/lib/statuts";
 import { FREQ_LABELS } from "@/modules/backups/server";
 import { criticalityLabel, hostingLabel, lifecycleLabel } from "@/modules/software/server";
@@ -383,28 +381,13 @@ function contrat(c: Contrat, ctx: Contexte): Element[] {
 
 const kindLabel = (e: { kind: string }) => EQUIPMENT_KIND_LABELS[e.kind] ?? e.kind;
 
-/** Fin de garantie et fin de support de l'OS (cache local d'endoflife.date : aucun appel réseau). */
+/**
+ * Fin de support de l'OS (cache local d'endoflife.date : aucun appel réseau). Seule
+ * alerte du matériel, serveurs comme réseau ; la garantie reste dans « À venir ».
+ */
 function materiel(e: Materiel, ctx: Contexte): Element[] {
   const elements: Element[] = [];
   const chemin = `/inventory/${e.id}`;
-  // Serveurs : seule l'alerte « OS en fin de support » (la garantie reste dans « À venir »).
-  if (e.warrantyEnd && equipmentFamily(e.kind) !== "serveurs") {
-    elements.push(
-      ctx.element(
-        "materiel",
-        e,
-        `${e.name} (garantie)`,
-        chemin,
-        warrantyStatus(e, ctx.tout.seuils, ctx.aujourdhui) ?? "info",
-        {
-          objet: "Fin de garantie matérielle",
-          echeance: e.warrantyEnd,
-          type_libelle: kindLabel(e),
-          detail: `Garantie ${d(e.warrantyEnd, "expirée depuis", "expire dans", ctx.aujourdhui)}`,
-        },
-      ),
-    );
-  }
   const info = e.eol;
   if (info?.eol_date) {
     const systeme = [e.os, e.osVersion].filter(Boolean).join(" ");

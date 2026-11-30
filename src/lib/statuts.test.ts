@@ -225,12 +225,6 @@ describe("inventaire", () => {
 
   it("criticité élevée sans sauvegarde", () => {
     expect(missingBackup(equip({ criticality: 3 }), false)).toBe(true);
-    expect(
-      equipmentComputedStatus(equip({ kind: "network", criticality: 3 }), {
-        hasActiveBackup: false,
-        eol: null,
-      }),
-    ).toBe("danger");
     // criticité faible : pas concerné
     expect(missingBackup(equip({ criticality: 2 }), false)).toBe(false);
     // champ texte renseigné : couvert
@@ -242,19 +236,16 @@ describe("inventaire", () => {
     expect(missingBackup(equip({ criticality: 4 }), true)).toBe(false);
   });
 
-  it("serveur : seule l'alerte OS en fin de support compte", () => {
-    const serveur = equip({
-      kind: "vm",
-      criticality: 4,
-      os: "Debian",
-      warrantyEnd: jour(-10),
-    });
-    const ctx = { hasActiveBackup: false, eol: null };
-    expect(equipmentComputedStatus(serveur, ctx)).toBe("success");
-    expect(equipmentStatusReasons(serveur, ctx)).toEqual([]);
-    const eol = { status: "danger", eol_date: jour(-30), days_left: -30 } as never;
-    expect(equipmentComputedStatus(serveur, { ...ctx, eol })).toBe("danger");
-    expect(equipmentStatusReasons(serveur, { ...ctx, eol })).toHaveLength(1);
+  it("matériel (serveur ou réseau) : seule l'alerte OS en fin de support compte", () => {
+    for (const kind of ["vm", "physical", "network"]) {
+      const e = equip({ kind, criticality: 4, os: "Debian", warrantyEnd: jour(-10) });
+      const ctx = { hasActiveBackup: false, eol: null };
+      expect(equipmentComputedStatus(e, ctx), kind).toBe("success");
+      expect(equipmentStatusReasons(e, ctx), kind).toEqual([]);
+      const eol = { status: "danger", eol_date: jour(-30), days_left: -30 } as never;
+      expect(equipmentComputedStatus(e, { ...ctx, eol }), kind).toBe("danger");
+      expect(equipmentStatusReasons(e, { ...ctx, eol }), kind).toHaveLength(1);
+    }
   });
 
   it("MAJ OS obsolète", () => {

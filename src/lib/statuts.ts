@@ -11,7 +11,6 @@ import {
   CIVILITY_LABELS,
   CONTRACT_KIND_LABELS,
   DEFAULT_THRESHOLDS,
-  equipmentFamily,
   type Statut,
   statusFromDays,
   type Triplet,
@@ -289,7 +288,7 @@ export type EolInfo = {
 } | null;
 
 export type EquipmentLike = {
-  /** Nature (vm, physical…) : un serveur n'est alerté que sur son OS en fin de support. */
+  /** Nature (vm, physical, network…). */
   kind?: string | null;
   criticality: number | null;
   os: string | null;
@@ -327,44 +326,29 @@ export function missingBackup(e: EquipmentLike, hasActiveBackup: boolean): boole
   return !hasActiveBackup;
 }
 
+/**
+ * Statut d'un équipement (serveurs comme réseau) : seule l'alerte « OS en fin de
+ * support » compte. Garantie, sauvegarde manquante et MAJ OS ancienne ne colorent plus
+ * la fiche ; la fin de garantie reste une échéance de « À venir ».
+ */
 export function equipmentComputedStatus(
-  e: EquipmentLike,
+  _e: EquipmentLike,
   ctx: { hasActiveBackup: boolean; eol: EolInfo; osStaleDays?: number },
-  seuils?: Seuils,
-  today = aujourdhui(),
+  _seuils?: Seuils,
+  _today = aujourdhui(),
 ): Statut {
-  // Serveurs (VM, physiques, NAS, baies) : seule l'alerte « OS en fin de support » compte.
-  if (equipmentFamily(e.kind) === "serveurs") {
-    const s = ctx.eol?.status;
-    return s === "danger" || s === "warning" ? s : "success";
-  }
-  const found = new Set<Statut>();
-  const ws = warrantyStatus(e, seuils, today);
-  if (ws) found.add(ws);
-  if (missingBackup(e, ctx.hasActiveBackup)) found.add("danger");
-  if (osUpdateStale(e, ctx.osStaleDays ?? 365, today)) found.add("warning");
-  if (ctx.eol?.status) found.add(ctx.eol.status);
-  for (const s of ["danger", "warning", "info", "success"] as Statut[]) {
-    if (found.has(s)) return s;
-  }
-  return "success";
+  const s = ctx.eol?.status;
+  return s === "danger" || s === "warning" ? s : "success";
 }
 
 /** Liste lisible des points d'attention (fiche et alertes). */
 export function equipmentStatusReasons(
-  e: EquipmentLike,
+  _e: EquipmentLike,
   ctx: { hasActiveBackup: boolean; eol: EolInfo; osStaleDays?: number },
-  today = aujourdhui(),
+  _today = aujourdhui(),
 ): string[] {
+  // Seule l'alerte « OS en fin de support » (voir equipmentComputedStatus).
   const out: string[] = [];
-  // Serveurs : seule l'alerte « OS en fin de support » (voir equipmentComputedStatus).
-  if (equipmentFamily(e.kind) !== "serveurs") {
-    const d = warrantyDaysLeft(e, today);
-    if (d !== null && d <= 90) out.push(d < 0 ? "Garantie expirée" : `Garantie expire dans ${d} j`);
-    if (missingBackup(e, ctx.hasActiveBackup)) out.push("Criticité élevée sans sauvegarde");
-    if (osUpdateStale(e, ctx.osStaleDays ?? 365, today))
-      out.push("MAJ OS absente ou trop ancienne");
-  }
   const ei = ctx.eol;
   if (ei && (ei.status === "danger" || ei.status === "warning")) {
     const dt = ei.eol_date;

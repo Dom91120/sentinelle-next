@@ -4,7 +4,7 @@
  * scheduler_run (succès / erreur), les 500 dernières conservées.
  */
 
-import { EQUIPMENT_KIND_LABELS, equipmentFamily } from "@/lib/constantes";
+import { EQUIPMENT_KIND_LABELS } from "@/lib/constantes";
 import { aujourdhui, dateCourte } from "@/lib/libelles";
 import {
   backupExpectedIntervalDays,
@@ -234,43 +234,16 @@ export async function checkUpdates(tout: Tout): Promise<void> {
   }
 }
 
-function osUpdateStale(
-  e: { os: string | null; osLastUpdate: Date | null },
-  limit: number,
-  today: Date,
-): boolean {
-  if (!e.os && !e.osLastUpdate) return false;
-  if (!e.osLastUpdate) return true;
-  return Math.floor((today.getTime() - e.osLastUpdate.getTime()) / JOUR) > limit;
-}
-
+/**
+ * Alertes matériel (serveurs comme réseau) : seule l'alerte « OS en fin de support », le
+ * lundi. Garantie, sauvegarde manquante et MAJ OS ancienne ne déclenchent plus de courriel.
+ */
 export async function checkInventory(tout: Tout): Promise<void> {
   const today = aujourdhui();
-  const thresholds = seuil(tout.seuils, "THRESHOLD_WARRANTY");
   const isMonday = today.getUTCDay() === 1;
-  const staleDays = tout.settings.OS_STALE_DAYS;
   for (const e of tout.equipments) {
     if (await isSnoozed("equipment", e.id)) continue;
     const reasons: string[] = [];
-    // Serveurs : seule l'alerte « OS en fin de support » (garantie, sauvegarde manquante et
-    // MAJ OS ancienne ne concernent plus que le réseau).
-    const serveur = equipmentFamily(e.kind) === "serveurs";
-    if (e.warrantyEnd && !serveur) {
-      const dl = joursRestants(e.warrantyEnd, today) ?? 0;
-      if (await shouldSendReminder("equipment", e.id, dl, thresholds))
-        reasons.push(
-          dl < 0
-            ? "Garantie EXPIRÉE"
-            : `Garantie expire dans ${dl} jour(s) (${dateCourte(e.warrantyEnd)})`,
-        );
-    }
-    // Points hebdomadaires (le lundi) pour éviter le bruit quotidien.
-    const missingBackup =
-      (e.criticality ?? 0) >= 3 && !e.backup1 && !e.backup2 && !e.hasActiveBackup;
-    if (isMonday && missingBackup && !serveur)
-      reasons.push("Criticité élevée sans sauvegarde renseignée");
-    if (isMonday && !serveur && osUpdateStale(e, staleDays, today))
-      reasons.push("Mise à jour OS absente ou trop ancienne");
     if (isMonday && e.eol?.status === "danger" && e.eol.eol_date)
       reasons.push(`OS en fin de support depuis le ${dateCourte(e.eol.eol_date)}`);
     if (!reasons.length) continue;
