@@ -77,13 +77,14 @@ services:
       TZ: Europe/Paris
       # LDAPS avec une autorite interne (Preferences › LDAP accepte aussi un
       # televersement, stocke dans instance/ldap_ca.pem).
-      # LDAP_CA_CERT: /certs/ca-chatillon.crt
+      # Chemin a saisir dans Preferences › LDAP : /certs/ca.pem
     volumes:
       # CA LDAP televersee depuis Preferences.
       - /home/sysadmin/docker/sentinelle/instance:/app/instance
       - /home/sysadmin/docker/sentinelle/backups:/backups
       - /home/sysadmin/docker/sentinelle/inbox:/inbox
-      - ${CA_CERTS_DIR:-/home/sysadmin/docker/certs_ca}:/certs:ro
+      # Autorité de certification interne, partagée avec bolt
+      - ${CA_CERTS_DIR:?definir CA_CERTS_DIR (dossier de la CA interne sur le serveur)}:/certs:ro
     networks:
       - sentinelle_net
       - containers-lan
