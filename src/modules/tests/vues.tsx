@@ -6,11 +6,13 @@ import type { Software, TestTask } from "@/generated/prisma/client";
 import { TEST_TYPES } from "@/lib/constantes";
 import { isoDate } from "@/lib/forms-util";
 import { dateCourte } from "@/lib/libelles";
+import type { UtilisateurInterne } from "@/modules/users/server";
 import type { CurrentUser } from "@/server/guards";
 
 export type FormProps = {
   test: TestTask | null;
   softwareList: Software[];
+  utilisateurs: UtilisateurInterne[];
   user: CurrentUser;
   csrf: string;
   retour: string;
@@ -18,7 +20,15 @@ export type FormProps = {
 };
 
 /** tests/_form_corps.html */
-export function FormCorps({ test, softwareList, user, csrf, retour, actionForm }: FormProps) {
+export function FormCorps({
+  test,
+  softwareList,
+  utilisateurs,
+  user,
+  csrf,
+  retour,
+  actionForm,
+}: FormProps) {
   return (
     <div className="form-seul">
       <form
@@ -98,6 +108,21 @@ export function FormCorps({ test, softwareList, user, csrf, retour, actionForm }
                 />
               </div>
               <div className="col-md-auto mb-3">
+                <label className="form-label fw-medium">Attribué à</label>
+                <select
+                  name="assignee_id"
+                  className="form-select l-contenu"
+                  defaultValue={test?.assigneeId ?? ""}
+                >
+                  <option value="">— Personne —</option>
+                  {utilisateurs.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.nom}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="col-md-auto mb-3">
                 <label className="form-label fw-medium">Frequence (jours) *</label>
                 <input
                   type="number"
@@ -137,7 +162,15 @@ export function FormCorps({ test, softwareList, user, csrf, retour, actionForm }
 }
 
 /** tests/_synthese.html */
-export function Synthese({ test, typeLabel }: { test: TestTask; typeLabel: string }) {
+export function Synthese({
+  test,
+  typeLabel,
+  assigne,
+}: {
+  test: TestTask;
+  typeLabel: string;
+  assigne?: string | null;
+}) {
   return (
     <div
       className="data-card mb-3 synthese synthese--cases"
@@ -146,6 +179,7 @@ export function Synthese({ test, typeLabel }: { test: TestTask; typeLabel: strin
       <Rubrique titre="Test" bi="bi-clipboard-check" couleur="emerald">
         <Rangee>
           <Lu label="Type" valeur={typeLabel} />
+          <Lu label="Attribué à" valeur={assigne ?? null} facultatif />
           <Lu
             label="Fréquence"
             valeur={test.frequencyDays ? `Tous les ${test.frequencyDays} jours` : null}

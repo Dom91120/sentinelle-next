@@ -1,5 +1,6 @@
 /** Tests récurrents (port de app/tests.py). */
 import { champ, idOuNull, parseDate, parseInt_ } from "@/lib/forms-util";
+import { utilisateursInternes } from "@/modules/users/server";
 import { prisma } from "@/server/db";
 
 export const VALID_STATUS = new Set(["pending", "success", "failed"]);
@@ -10,7 +11,8 @@ export async function softwareList() {
 }
 
 export async function formContext() {
-  return { softwareList: await softwareList() };
+  const [logiciels, utilisateurs] = await Promise.all([softwareList(), utilisateursInternes()]);
+  return { softwareList: logiciels, utilisateurs };
 }
 
 export type FormContext = Awaited<ReturnType<typeof formContext>>;
@@ -30,5 +32,10 @@ export function depuisFormulaire(f: FormData) {
     nextDue: parseDate(f.get("next_due")),
     frequencyDays: freq,
     softwareId: idOuNull(f, "software_id"),
+    assigneeId: texteOuNull(f.get("assignee_id")),
   };
+}
+
+function texteOuNull(v: FormDataEntryValue | null): string | null {
+  return typeof v === "string" && v.trim() ? v.trim() : null;
 }

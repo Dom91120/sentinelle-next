@@ -397,6 +397,7 @@ export const TEST_TYPES: [string, string][] = [
   ["sensitive_backup", "Sauvegarde données sensibles sur clé"],
   ["disaster_recovery", "Test PCA/PRA"],
   ["integrity_check", "Vérification d'intégrité"],
+  ["access_review", "Revue de droits"],
   ["other", "Autre"],
 ];
 export const TEST_TYPE_LABELS: Record<string, string> = Object.fromEntries(TEST_TYPES);

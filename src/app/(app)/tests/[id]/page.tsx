@@ -37,14 +37,17 @@ export async function generateMetadata({
 export default async function TestDetail({ params }: { params: Promise<{ id: string }> }) {
   const page = await contexteModule("tests");
   const id = idDeRoute((await params).id);
-  const test = await prisma.testTask.findUnique({ where: { id } });
+  const test = await prisma.testTask.findUnique({
+    where: { id },
+    include: { assignee: { select: { name: true, username: true } } },
+  });
   if (!test) notFound();
   const { user, csrf } = page;
   const peutEditer = user.canEdit("tests");
   const [histories, voisins, ctx, snooze] = await Promise.all([
     prisma.testHistory.findMany({ where: { testId: id }, orderBy: { performedAt: "desc" } }),
     voisinsDe("testTask", id, page),
-    peutEditer ? formContext() : Promise.resolve({ softwareList: [] }),
+    peutEditer ? formContext() : Promise.resolve({ softwareList: [], utilisateurs: [] }),
     getActiveSnooze("test", id),
   ]);
   const typeLabel = TEST_TYPE_LABELS[test.testType] ?? test.testType;
@@ -103,7 +106,11 @@ export default async function TestDetail({ params }: { params: Promise<{ id: str
         <Volet cible="detail" actif>
           <div className="row g-3">
             <div className="col-lg-9">
-              <Synthese test={test} typeLabel={typeLabel} />
+              <Synthese
+                test={test}
+                typeLabel={typeLabel}
+                assigne={test.assignee ? test.assignee.name || test.assignee.username : null}
+              />
             </div>
             <div className="col-lg-3">
               <Activite histories={histories} />

@@ -122,14 +122,20 @@ export async function chargerSauvegardes(): Promise<AvecStatut<BackupComplet>[]>
   return rows.map((b) => ({ ...b, status: backupComputedStatus(b, b.checks) }));
 }
 
-export async function chargerTests(
-  seuils?: Seuils,
-): Promise<AvecStatut<TestTask & { software: Software | null; brut: string | null }>[]> {
+export async function chargerTests(seuils?: Seuils): Promise<
+  AvecStatut<
+    TestTask & {
+      software: Software | null;
+      assignee: { id: string; name: string; username: string } | null;
+      brut: string | null;
+    }
+  >[]
+> {
   const s = seuils ?? (await contexteStatuts()).seuils;
   const rows = await prisma.testTask.findMany({
     where: { isActive: true },
     orderBy: { id: "asc" }, // `query.filter_by(is_active=True).all()` : ordre des id
-    include: { software: true },
+    include: { software: true, assignee: { select: { id: true, name: true, username: true } } },
   });
   return rows.map((t) => ({ ...t, brut: t.status, status: testComputedStatus(t, s) }));
 }

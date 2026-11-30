@@ -38,24 +38,28 @@ model User {
   displayUsername String? @map("display_username")
 
   // ── Champs Sentinelle ──
-  role       String @default("viewer") @db.VarChar(20)
+  role             String    @default("viewer") @db.VarChar(20)
   // Origine du compte : 'local' (géré dans l'app) ou 'ldap' (provisionné via AD).
-  authSource String @default("local") @map("auth_source") @db.VarChar(10)
+  authSource       String    @default("local") @map("auth_source") @db.VarChar(10)
   // Second facteur : piloté par le plugin twoFactor de Better Auth.
-  twoFactorEnabled Boolean @default(false) @map("two_factor_enabled")
+  twoFactorEnabled Boolean   @default(false) @map("two_factor_enabled")
   // Essais de code 2FA, comptés EN BASE (un compteur en cookie se remettait à zéro).
-  totpFailedCount Int       @default(0) @map("totp_failed_count")
-  totpLockedUntil DateTime? @map("totp_locked_until") @db.Timestamptz
+  totpFailedCount  Int       @default(0) @map("totp_failed_count")
+  totpLockedUntil  DateTime? @map("totp_locked_until") @db.Timestamptz
   // Jeton d'abonnement au calendrier ICS (null = pas de lien actif).
-  icsToken String? @unique @map("ics_token") @db.VarChar(64)
+  icsToken         String?   @unique @map("ics_token") @db.VarChar(64)
   // Personnalisation du tableau de bord (JSON {"order", "hidden", "spans", "cards", "hidden_cards"}).
-  dashboardPrefs String? @map("dashboard_prefs")
+  dashboardPrefs   String?   @map("dashboard_prefs")
   // Taille de page retenue, liste par liste (JSON {"<endpoint>": 25 | "all"}).
-  listPrefs String? @map("list_prefs")
+  listPrefs        String?   @map("list_prefs")
 
   sessions  Session[]
   accounts  AuthAccount[]
   twofactor TwoFactor[]
+
+  testsAssignes       TestTask[]     @relation("TestAssignee")
+  equipementsReferent Equipment[]    @relation("EquipmentTechReferent")
+  misesAJourFaites    SystemUpdate[] @relation("UpdatePerformer")
 
   @@map("user")
 }
@@ -89,9 +93,9 @@ model AuthAccount {
   scope                 String?
   // Hachage du mot de passe : scrypt de Better Auth, ou `pbkdf2:sha256:…` /
   // `scrypt:…` de Werkzeug pour les comptes repris de Sentinelle (cf. server/password.ts).
-  password  String?
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  password              String?
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt             DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
   @@index([userId])
   @@map("auth_account")
@@ -110,11 +114,11 @@ model Verification {
 }
 
 model TwoFactor {
-  id          String @id @default(cuid())
-  secret      String
-  backupCodes String @map("backup_codes")
-  userId      String @map("user_id")
-  user        User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id                      String    @id @default(cuid())
+  secret                  String
+  backupCodes             String    @map("backup_codes")
+  userId                  String    @map("user_id")
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   verified                Boolean   @default(true)
   failedVerificationCount Int       @default(0) @map("failed_verification_count")
   lockedUntil             DateTime? @map("locked_until") @db.Timestamptz
@@ -193,24 +197,24 @@ model Role {
 // ============================================================
 
 model Account {
-  id                 Int       @id @default(autoincrement())
-  serviceName        String    @map("service_name") @db.VarChar(128)
-  username           String    @db.VarChar(128)
-  url                String?   @db.VarChar(256)
-  softwareId         Int?      @map("software_id")
-  software           Software? @relation(fields: [softwareId], references: [id])
-  equipmentId        Int?      @map("equipment_id")
-  equipment          Equipment? @relation(fields: [equipmentId], references: [id])
-  supplierId         Int?      @map("supplier_id")
-  supplier           Supplier? @relation(fields: [supplierId], references: [id])
+  id                 Int              @id @default(autoincrement())
+  serviceName        String           @map("service_name") @db.VarChar(128)
+  username           String           @db.VarChar(128)
+  url                String?          @db.VarChar(256)
+  softwareId         Int?             @map("software_id")
+  software           Software?        @relation(fields: [softwareId], references: [id])
+  equipmentId        Int?             @map("equipment_id")
+  equipment          Equipment?       @relation(fields: [equipmentId], references: [id])
+  supplierId         Int?             @map("supplier_id")
+  supplier           Supplier?        @relation(fields: [supplierId], references: [id])
   description        String?
-  lastPasswordChange DateTime? @map("last_password_change") @db.Date
-  nextPasswordChange DateTime? @map("next_password_change") @db.Date
-  rotationDays       Int?      @default(90) @map("rotation_days")
-  priority           String?   @default("medium") @db.VarChar(20)
-  isActive           Boolean   @default(true) @map("is_active")
-  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt          DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  lastPasswordChange DateTime?        @map("last_password_change") @db.Date
+  nextPasswordChange DateTime?        @map("next_password_change") @db.Date
+  rotationDays       Int?             @default(90) @map("rotation_days")
+  priority           String?          @default("medium") @db.VarChar(20)
+  isActive           Boolean          @default(true) @map("is_active")
+  createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
   histories          AccountHistory[]
 
   @@index([softwareId])
@@ -237,50 +241,50 @@ model AccountHistory {
 // ============================================================
 
 model Certificate {
-  id               Int       @id @default(autoincrement())
-  kind             String    @default("tls") @db.VarChar(16)
-  serviceName      String    @map("service_name") @db.VarChar(128)
-  domain           String?   @db.VarChar(256)
-  domainId         Int?      @map("domain_id")
-  registeredDomain Domain?   @relation(fields: [domainId], references: [id])
-  issuer           String?   @db.VarChar(128)
-  equipmentId      Int?      @map("equipment_id")
-  equipment        Equipment? @relation(fields: [equipmentId], references: [id])
-  issuedAt         DateTime? @map("issued_at") @db.Date
-  expiryDate       DateTime? @map("expiry_date") @db.Date
-  autoRenew        Boolean   @default(false) @map("auto_renew")
+  id               Int                  @id @default(autoincrement())
+  kind             String               @default("tls") @db.VarChar(16)
+  serviceName      String               @map("service_name") @db.VarChar(128)
+  domain           String?              @db.VarChar(256)
+  domainId         Int?                 @map("domain_id")
+  registeredDomain Domain?              @relation(fields: [domainId], references: [id])
+  issuer           String?              @db.VarChar(128)
+  equipmentId      Int?                 @map("equipment_id")
+  equipment        Equipment?           @relation(fields: [equipmentId], references: [id])
+  issuedAt         DateTime?            @map("issued_at") @db.Date
+  expiryDate       DateTime?            @map("expiry_date") @db.Date
+  autoRenew        Boolean              @default(false) @map("auto_renew")
   description      String?
-  priority         String?   @default("medium") @db.VarChar(20)
-  isActive         Boolean   @default(true) @map("is_active")
-  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  priority         String?              @default("medium") @db.VarChar(20)
+  isActive         Boolean              @default(true) @map("is_active")
+  createdAt        DateTime             @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
   histories        CertificateHistory[]
 
   // ── Certificat électronique nominatif (kind='signature') ──
-  supplierId    Int?         @map("supplier_id")
-  supplier      Supplier?    @relation(fields: [supplierId], references: [id])
-  serviceId     Int?         @map("service_id")
-  service       UserService? @relation(fields: [serviceId], references: [id])
-  civility      String?      @db.VarChar(8)
-  holder        String?      @db.VarChar(128)
-  firstName     String?      @map("first_name") @db.VarChar(128)
-  holderRole    String?      @map("holder_role") @db.VarChar(128)
-  holderEmail   String?      @map("holder_email") @db.VarChar(120)
+  supplierId     Int?                  @map("supplier_id")
+  supplier       Supplier?             @relation(fields: [supplierId], references: [id])
+  serviceId      Int?                  @map("service_id")
+  service        UserService?          @relation(fields: [serviceId], references: [id])
+  civility       String?               @db.VarChar(8)
+  holder         String?               @db.VarChar(128)
+  firstName      String?               @map("first_name") @db.VarChar(128)
+  holderRole     String?               @map("holder_role") @db.VarChar(128)
+  holderEmail    String?               @map("holder_email") @db.VarChar(120)
   // Anciennes colonnes de l'usage et du support (clés de CERT_USAGE_LABELS / CERT_SUPPORT_LABELS).
-  certUsageCode String?      @map("cert_usage") @db.VarChar(24)
-  supportCode   String?      @map("support") @db.VarChar(16)
-  usageId       Int?         @map("usage_id")
-  certUsage     Referential? @relation("CertificateUsage", fields: [usageId], references: [id])
-  supportId     Int?         @map("support_id")
-  support       Referential? @relation("CertificateSupport", fields: [supportId], references: [id])
-  level          String?   @db.VarChar(64)
-  serialNumber   String?   @map("serial_number") @db.VarChar(128)
-  durationYears  Int?      @map("duration_years")
-  amountTtc      Float?    @map("amount_ttc")
-  budgetCode     String?   @map("budget_code") @db.VarChar(32)
-  orderSignedOn  DateTime? @map("order_signed_on") @db.Date
-  revocationCode String?   @map("revocation_code") @db.VarChar(64)
-  validity       String?   @default("valide") @db.VarChar(16)
+  certUsageCode  String?               @map("cert_usage") @db.VarChar(24)
+  supportCode    String?               @map("support") @db.VarChar(16)
+  usageId        Int?                  @map("usage_id")
+  certUsage      Referential?          @relation("CertificateUsage", fields: [usageId], references: [id])
+  supportId      Int?                  @map("support_id")
+  support        Referential?          @relation("CertificateSupport", fields: [supportId], references: [id])
+  level          String?               @db.VarChar(64)
+  serialNumber   String?               @map("serial_number") @db.VarChar(128)
+  durationYears  Int?                  @map("duration_years")
+  amountTtc      Float?                @map("amount_ttc")
+  budgetCode     String?               @map("budget_code") @db.VarChar(32)
+  orderSignedOn  DateTime?             @map("order_signed_on") @db.Date
+  revocationCode String?               @map("revocation_code") @db.VarChar(64)
+  validity       String?               @default("valide") @db.VarChar(16)
   documents      Document[]
   software       SoftwareCertificate[]
 
@@ -311,19 +315,19 @@ model CertificateHistory {
 // ============================================================
 
 model Backup {
-  id           Int        @id @default(autoincrement())
-  serviceName  String     @map("service_name") @db.VarChar(128)
-  backupType   String?    @map("backup_type") @db.VarChar(64)
-  location     String?    @db.VarChar(256)
-  equipmentId  Int?       @map("equipment_id")
-  equipment    Equipment? @relation(fields: [equipmentId], references: [id])
-  frequency    String?    @db.VarChar(64)
-  expectedTime String?    @map("expected_time") @db.VarChar(5)
+  id           Int             @id @default(autoincrement())
+  serviceName  String          @map("service_name") @db.VarChar(128)
+  backupType   String?         @map("backup_type") @db.VarChar(64)
+  location     String?         @db.VarChar(256)
+  equipmentId  Int?            @map("equipment_id")
+  equipment    Equipment?      @relation(fields: [equipmentId], references: [id])
+  frequency    String?         @db.VarChar(64)
+  expectedTime String?         @map("expected_time") @db.VarChar(5)
   description  String?
-  priority     String?    @default("medium") @db.VarChar(20)
-  isActive     Boolean    @default(true) @map("is_active")
-  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt    DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  priority     String?         @default("medium") @db.VarChar(20)
+  isActive     Boolean         @default(true) @map("is_active")
+  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
   checks       BackupCheck[]
   histories    BackupHistory[]
 
@@ -368,24 +372,28 @@ model BackupHistory {
 // ============================================================
 
 model TestTask {
-  id            Int       @id @default(autoincrement())
-  name          String    @db.VarChar(128)
-  testType      String    @map("test_type") @db.VarChar(64)
-  softwareId    Int?      @map("software_id")
-  software      Software? @relation(fields: [softwareId], references: [id])
+  id            Int           @id @default(autoincrement())
+  name          String        @db.VarChar(128)
+  testType      String        @map("test_type") @db.VarChar(64)
+  softwareId    Int?          @map("software_id")
+  software      Software?     @relation(fields: [softwareId], references: [id])
   description   String?
-  lastPerformed DateTime? @map("last_performed") @db.Date
-  nextDue       DateTime? @map("next_due") @db.Date
-  frequencyDays Int?      @default(90) @map("frequency_days")
-  status        String?   @default("pending") @db.VarChar(20)
+  lastPerformed DateTime?     @map("last_performed") @db.Date
+  nextDue       DateTime?     @map("next_due") @db.Date
+  frequencyDays Int?          @default(90) @map("frequency_days")
+  status        String?       @default("pending") @db.VarChar(20)
   result        String?
-  priority      String?   @default("medium") @db.VarChar(20)
-  isActive      Boolean   @default(true) @map("is_active")
-  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  priority      String?       @default("medium") @db.VarChar(20)
+  /// À qui la tâche est attribuée (compte Sentinelle).
+  assigneeId    String?       @map("assignee_id")
+  assignee      User?         @relation("TestAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  isActive      Boolean       @default(true) @map("is_active")
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
   histories     TestHistory[]
 
   @@index([softwareId])
+  @@index([assigneeId])
   @@map("test_task")
 }
 
@@ -408,21 +416,21 @@ model TestHistory {
 // ============================================================
 
 model Domain {
-  id                Int       @id @default(autoincrement())
-  name              String    @db.VarChar(256)
-  registrar         String?   @db.VarChar(128)
-  registrarId       Int?      @map("registrar_id")
-  registrarSupplier Supplier? @relation(fields: [registrarId], references: [id])
-  expiryDate        DateTime? @map("expiry_date") @db.Date
-  renewedOn         DateTime? @map("renewed_on") @db.Date
-  autoRenew         Boolean   @default(false) @map("auto_renew")
+  id                Int             @id @default(autoincrement())
+  name              String          @db.VarChar(256)
+  registrar         String?         @db.VarChar(128)
+  registrarId       Int?            @map("registrar_id")
+  registrarSupplier Supplier?       @relation(fields: [registrarId], references: [id])
+  expiryDate        DateTime?       @map("expiry_date") @db.Date
+  renewedOn         DateTime?       @map("renewed_on") @db.Date
+  autoRenew         Boolean         @default(false) @map("auto_renew")
   description       String?
-  priority          String?   @default("medium") @db.VarChar(20)
-  isActive          Boolean   @default(true) @map("is_active")
-  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
-  ctEnabled         Boolean   @default(true) @map("ct_enabled")
-  ctLastId          BigInt?   @map("ct_last_id")
+  priority          String?         @default("medium") @db.VarChar(20)
+  isActive          Boolean         @default(true) @map("is_active")
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  ctEnabled         Boolean         @default(true) @map("ct_enabled")
+  ctLastId          BigInt?         @map("ct_last_id")
   histories         DomainHistory[]
   ctEntries         CtLogEntry[]
   certificates      Certificate[]
@@ -473,21 +481,21 @@ model CtLogEntry {
 // ============================================================
 
 model AccessReview {
-  id               Int       @id @default(autoincrement())
-  application      String    @db.VarChar(128)
-  softwareId       Int?      @map("software_id")
-  software         Software? @relation(fields: [softwareId], references: [id])
-  responsible      String?   @db.VarChar(128)
-  responsibleEmail String?   @map("responsible_email") @db.VarChar(120)
+  id               Int             @id @default(autoincrement())
+  application      String          @db.VarChar(128)
+  softwareId       Int?            @map("software_id")
+  software         Software?       @relation(fields: [softwareId], references: [id])
+  responsible      String?         @db.VarChar(128)
+  responsibleEmail String?         @map("responsible_email") @db.VarChar(120)
   scope            String?
-  frequencyDays    Int?      @default(365) @map("frequency_days")
-  lastReview       DateTime? @map("last_review") @db.Date
-  nextReview       DateTime? @map("next_review") @db.Date
-  status           String?   @default("pending") @db.VarChar(20)
-  priority         String?   @default("medium") @db.VarChar(20)
-  isActive         Boolean   @default(true) @map("is_active")
-  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  frequencyDays    Int?            @default(365) @map("frequency_days")
+  lastReview       DateTime?       @map("last_review") @db.Date
+  nextReview       DateTime?       @map("next_review") @db.Date
+  status           String?         @default("pending") @db.VarChar(20)
+  priority         String?         @default("medium") @db.VarChar(20)
+  isActive         Boolean         @default(true) @map("is_active")
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
   histories        ReviewHistory[]
 
   @@index([softwareId])
@@ -512,28 +520,35 @@ model ReviewHistory {
 // ============================================================
 
 model SystemUpdate {
-  id             Int        @id @default(autoincrement())
-  name           String     @db.VarChar(128)
-  systemType     String?    @default("application") @map("system_type") @db.VarChar(32)
-  currentVersion String?    @map("current_version") @db.VarChar(64)
-  latestVersion  String?    @map("latest_version") @db.VarChar(64)
-  status         String?    @default("up_to_date") @db.VarChar(20)
-  equipmentId    Int?       @map("equipment_id")
-  equipment      Equipment? @relation(fields: [equipmentId], references: [id])
-  softwareId     Int?       @map("software_id")
-  software       Software?  @relation(fields: [softwareId], references: [id])
-  lastUpdate     DateTime?  @map("last_update") @db.Date
-  updaterType    String?    @default("interne") @map("updater_type") @db.VarChar(20)
-  updatedBy      String?    @map("updated_by") @db.VarChar(128)
+  id             Int             @id @default(autoincrement())
+  name           String          @db.VarChar(128)
+  systemType     String?         @default("application") @map("system_type") @db.VarChar(32)
+  currentVersion String?         @map("current_version") @db.VarChar(64)
+  latestVersion  String?         @map("latest_version") @db.VarChar(64)
+  status         String?         @default("up_to_date") @db.VarChar(20)
+  equipmentId    Int?            @map("equipment_id")
+  equipment      Equipment?      @relation(fields: [equipmentId], references: [id])
+  softwareId     Int?            @map("software_id")
+  software       Software?       @relation(fields: [softwareId], references: [id])
+  lastUpdate     DateTime?       @map("last_update") @db.Date
+  updaterType    String?         @default("interne") @map("updater_type") @db.VarChar(20)
+  updatedBy      String?         @map("updated_by") @db.VarChar(128)
+  /// Réalisé par (interne) : le compte Sentinelle ; `updatedBy` garde le nom affiché.
+  updatedById    String?         @map("updated_by_id")
+  updatedByUser  User?           @relation("UpdatePerformer", fields: [updatedById], references: [id], onDelete: SetNull)
+  /// Serveur Windows / Linux : mises à jour de l'OS et patchs de sécurité passés.
+  osUpdates      Boolean         @default(false) @map("os_updates")
+  securityPatch  Boolean         @default(false) @map("security_patch")
   description    String?
-  priority       String?    @default("medium") @db.VarChar(20)
-  isActive       Boolean    @default(true) @map("is_active")
-  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt      DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  priority       String?         @default("medium") @db.VarChar(20)
+  isActive       Boolean         @default(true) @map("is_active")
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
   histories      UpdateHistory[]
 
   @@index([equipmentId])
   @@index([softwareId])
+  @@index([updatedById])
   @@map("system_update")
 }
 
@@ -555,10 +570,10 @@ model UpdateHistory {
 // ============================================================
 
 model Equipment {
-  id          Int       @id @default(autoincrement())
-  kind        String    @default("vm") @db.VarChar(16)
-  name        String    @db.VarChar(128)
-  environment String?   @db.VarChar(16)
+  id          Int     @id @default(autoincrement())
+  kind        String  @default("vm") @db.VarChar(16)
+  name        String  @db.VarChar(128)
+  environment String? @db.VarChar(16)
   criticality Int?
 
   // Système
@@ -620,6 +635,10 @@ model Equipment {
   backup2Freq  String? @map("backup2_freq") @db.VarChar(64)
   observations String?
 
+  /// Référent technique (compte Sentinelle) : « réalisé par » par défaut de ses mises à jour.
+  techReferentId String? @map("tech_referent_id")
+  techReferent   User?   @relation("EquipmentTechReferent", fields: [techReferentId], references: [id], onDelete: SetNull)
+
   isActive  Boolean  @default(true) @map("is_active")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
@@ -633,6 +652,7 @@ model Equipment {
   documents     Document[]
 
   @@index([supplierId])
+  @@index([techReferentId])
   @@map("equipment")
 }
 
@@ -641,35 +661,35 @@ model Equipment {
 // ============================================================
 
 model Supplier {
-  id           Int     @id @default(autoincrement())
-  name         String  @db.VarChar(128)
-  kind         String? @default("provider") @db.VarChar(32)
-  contactName  String? @map("contact_name") @db.VarChar(128)
-  phone        String? @db.VarChar(64)
-  supportPhone String? @map("support_phone") @db.VarChar(64)
-  email        String? @db.VarChar(128)
-  supportUrl   String? @map("support_url") @db.VarChar(256)
-  supportEmail String? @map("support_email") @db.VarChar(128)
-  customerRef  String? @map("customer_ref") @db.VarChar(128)
-  hours        String? @db.VarChar(128)
-  hours2       String? @db.VarChar(128)
-  address      String? @db.VarChar(256)
-  postalCode   String? @map("postal_code") @db.VarChar(16)
-  city         String? @db.VarChar(128)
-  website      String? @db.VarChar(256)
+  id                 Int      @id @default(autoincrement())
+  name               String   @db.VarChar(128)
+  kind               String?  @default("provider") @db.VarChar(32)
+  contactName        String?  @map("contact_name") @db.VarChar(128)
+  phone              String?  @db.VarChar(64)
+  supportPhone       String?  @map("support_phone") @db.VarChar(64)
+  email              String?  @db.VarChar(128)
+  supportUrl         String?  @map("support_url") @db.VarChar(256)
+  supportEmail       String?  @map("support_email") @db.VarChar(128)
+  customerRef        String?  @map("customer_ref") @db.VarChar(128)
+  hours              String?  @db.VarChar(128)
+  hours2             String?  @db.VarChar(128)
+  address            String?  @db.VarChar(256)
+  postalCode         String?  @map("postal_code") @db.VarChar(16)
+  city               String?  @db.VarChar(128)
+  website            String?  @db.VarChar(256)
   // ── Contacts hors incident ──
-  commercialContact  String? @map("commercial_contact") @db.VarChar(128)
-  commercialPhone    String? @map("commercial_phone") @db.VarChar(64)
-  commercialEmail    String? @map("commercial_email") @db.VarChar(128)
-  commercialContact2 String? @map("commercial_contact2") @db.VarChar(128)
-  commercialPhone2   String? @map("commercial_phone2") @db.VarChar(64)
-  commercialEmail2   String? @map("commercial_email2") @db.VarChar(128)
-  adminContact       String? @map("admin_contact") @db.VarChar(128)
-  adminPhone         String? @map("admin_phone") @db.VarChar(64)
-  adminEmail         String? @map("admin_email") @db.VarChar(128)
-  dpoContact         String? @map("dpo_contact") @db.VarChar(128)
-  dpoPhone           String? @map("dpo_phone") @db.VarChar(64)
-  dpoEmail           String? @map("dpo_email") @db.VarChar(128)
+  commercialContact  String?  @map("commercial_contact") @db.VarChar(128)
+  commercialPhone    String?  @map("commercial_phone") @db.VarChar(64)
+  commercialEmail    String?  @map("commercial_email") @db.VarChar(128)
+  commercialContact2 String?  @map("commercial_contact2") @db.VarChar(128)
+  commercialPhone2   String?  @map("commercial_phone2") @db.VarChar(64)
+  commercialEmail2   String?  @map("commercial_email2") @db.VarChar(128)
+  adminContact       String?  @map("admin_contact") @db.VarChar(128)
+  adminPhone         String?  @map("admin_phone") @db.VarChar(64)
+  adminEmail         String?  @map("admin_email") @db.VarChar(128)
+  dpoContact         String?  @map("dpo_contact") @db.VarChar(128)
+  dpoPhone           String?  @map("dpo_phone") @db.VarChar(64)
+  dpoEmail           String?  @map("dpo_email") @db.VarChar(128)
   notes              String?
   isActive           Boolean  @default(true) @map("is_active")
   createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz
@@ -714,33 +734,33 @@ model ContractSoftware {
 }
 
 model Contract {
-  id                Int          @id @default(autoincrement())
-  name              String       @db.VarChar(128)
+  id                Int                 @id @default(autoincrement())
+  name              String              @db.VarChar(128)
   /// Ancienne colonne du type (clé de CONTRACT_KIND_LABELS), versée dans kind_id.
-  kind              String?      @db.VarChar(32)
-  kindId            Int?         @map("kind_id")
-  kindRef           Referential? @relation("ContractKind", fields: [kindId], references: [id])
-  supplierId        Int?         @map("supplier_id")
-  supplier          Supplier?    @relation(fields: [supplierId], references: [id])
-  nature            String?      @db.VarChar(16)
-  reference         String?      @db.VarChar(128)
-  supplierReference String?      @map("supplier_reference") @db.VarChar(128)
-  costYearly        Float?       @map("cost_yearly")
-  costMaxYearly     Float?       @map("cost_max_yearly")
-  costTotal         Float?       @map("cost_total")
-  startDate         DateTime?    @map("start_date") @db.Date
-  endDate           DateTime?    @map("end_date") @db.Date
-  firmYears         Int?         @map("firm_years")
+  kind              String?             @db.VarChar(32)
+  kindId            Int?                @map("kind_id")
+  kindRef           Referential?        @relation("ContractKind", fields: [kindId], references: [id])
+  supplierId        Int?                @map("supplier_id")
+  supplier          Supplier?           @relation(fields: [supplierId], references: [id])
+  nature            String?             @db.VarChar(16)
+  reference         String?             @db.VarChar(128)
+  supplierReference String?             @map("supplier_reference") @db.VarChar(128)
+  costYearly        Float?              @map("cost_yearly")
+  costMaxYearly     Float?              @map("cost_max_yearly")
+  costTotal         Float?              @map("cost_total")
+  startDate         DateTime?           @map("start_date") @db.Date
+  endDate           DateTime?           @map("end_date") @db.Date
+  firmYears         Int?                @map("firm_years")
   renewals          Int?
-  renewalYears      Int?         @map("renewal_years")
-  noticeDays        Int?         @default(0) @map("notice_days")
-  autoRenew         Boolean      @default(false) @map("auto_renew")
-  budgetCode        String?      @map("budget_code") @db.VarChar(32)
-  orderSignedOn     DateTime?    @map("order_signed_on") @db.Date
+  renewalYears      Int?                @map("renewal_years")
+  noticeDays        Int?                @default(0) @map("notice_days")
+  autoRenew         Boolean             @default(false) @map("auto_renew")
+  budgetCode        String?             @map("budget_code") @db.VarChar(32)
+  orderSignedOn     DateTime?           @map("order_signed_on") @db.Date
   description       String?
-  isActive          Boolean      @default(true) @map("is_active")
-  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt         DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  isActive          Boolean             @default(true) @map("is_active")
+  createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
   histories         ContractHistory[]
   equipments        ContractEquipment[]
   software          ContractSoftware[]
@@ -825,14 +845,14 @@ model Referential {
 
 /// Service utilisateur : la direction qui se sert d'un logiciel, avec son référent.
 model UserService {
-  id           Int      @id @default(autoincrement())
-  name         String   @unique @db.VarChar(128)
-  contactName  String?  @map("contact_name") @db.VarChar(128)
-  contactEmail String?  @map("contact_email") @db.VarChar(120)
-  contactPhone String?  @map("contact_phone") @db.VarChar(64)
-  position     Int?     @default(0)
-  isActive     Boolean  @default(true) @map("is_active")
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+  id           Int               @id @default(autoincrement())
+  name         String            @unique @db.VarChar(128)
+  contactName  String?           @map("contact_name") @db.VarChar(128)
+  contactEmail String?           @map("contact_email") @db.VarChar(120)
+  contactPhone String?           @map("contact_phone") @db.VarChar(64)
+  position     Int?              @default(0)
+  isActive     Boolean           @default(true) @map("is_active")
+  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz
   software     SoftwareService[]
   certificates Certificate[]
 
@@ -931,18 +951,18 @@ model Software {
   techResponsibleEmail String?      @map("tech_responsible_email") @db.VarChar(120)
   noContractNote       String?      @map("no_contract_note") @db.VarChar(256)
   // ── Volet RGPD ──
-  gdprPersonalData Boolean @default(false) @map("gdpr_personal_data")
-  gdprCategories   String? @map("gdpr_categories") @db.VarChar(256)
-  gdprRegistryRef  String? @map("gdpr_registry_ref") @db.VarChar(64)
-  gdprLocation     String? @default("inconnue") @map("gdpr_location") @db.VarChar(16)
-  url              String? @db.VarChar(256)
-  criticality      Int?
-  responsible      String? @db.VarChar(128)
-  responsibleEmail String? @map("responsible_email") @db.VarChar(120)
-  description      String?
-  isActive         Boolean  @default(true) @map("is_active")
-  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt        DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  gdprPersonalData     Boolean      @default(false) @map("gdpr_personal_data")
+  gdprCategories       String?      @map("gdpr_categories") @db.VarChar(256)
+  gdprRegistryRef      String?      @map("gdpr_registry_ref") @db.VarChar(64)
+  gdprLocation         String?      @default("inconnue") @map("gdpr_location") @db.VarChar(16)
+  url                  String?      @db.VarChar(256)
+  criticality          Int?
+  responsible          String?      @db.VarChar(128)
+  responsibleEmail     String?      @map("responsible_email") @db.VarChar(120)
+  description          String?
+  isActive             Boolean      @default(true) @map("is_active")
+  createdAt            DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt            DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
   userServices  SoftwareService[]
   equipments    SoftwareEquipment[]
@@ -953,8 +973,8 @@ model Software {
   tasks         TestTask[]
   accessReviews AccessReview[]
   consultations Consultation[]
-  linksOut      SoftwareLink[] @relation("LinksOut")
-  linksIn       SoftwareLink[] @relation("LinksIn")
+  linksOut      SoftwareLink[]        @relation("LinksOut")
+  linksIn       SoftwareLink[]        @relation("LinksIn")
   shares        SoftwareShare[]
   documents     Document[]
 
@@ -969,28 +989,28 @@ model Software {
 
 /// Pièce jointe : un fichier accroché à une fiche. Les octets vivent à part (DocumentContent).
 model Document {
-  id            Int          @id @default(autoincrement())
-  softwareId    Int?         @map("software_id")
-  software      Software?    @relation(fields: [softwareId], references: [id])
-  supplierId    Int?         @map("supplier_id")
-  supplier      Supplier?    @relation(fields: [supplierId], references: [id])
-  contractId    Int?         @map("contract_id")
-  contract      Contract?    @relation(fields: [contractId], references: [id])
-  quoteId       Int?         @map("quote_id")
-  quote         Quote?       @relation(fields: [quoteId], references: [id])
-  certificateId Int?         @map("certificate_id")
-  certificate   Certificate? @relation(fields: [certificateId], references: [id])
-  equipmentId   Int?         @map("equipment_id")
-  equipment     Equipment?   @relation(fields: [equipmentId], references: [id])
-  categoryId    Int?         @map("category_id")
-  category      Referential? @relation("DocumentCategory", fields: [categoryId], references: [id])
-  filename      String       @db.VarChar(256)
-  mime          String?      @db.VarChar(128)
+  id            Int              @id @default(autoincrement())
+  softwareId    Int?             @map("software_id")
+  software      Software?        @relation(fields: [softwareId], references: [id])
+  supplierId    Int?             @map("supplier_id")
+  supplier      Supplier?        @relation(fields: [supplierId], references: [id])
+  contractId    Int?             @map("contract_id")
+  contract      Contract?        @relation(fields: [contractId], references: [id])
+  quoteId       Int?             @map("quote_id")
+  quote         Quote?           @relation(fields: [quoteId], references: [id])
+  certificateId Int?             @map("certificate_id")
+  certificate   Certificate?     @relation(fields: [certificateId], references: [id])
+  equipmentId   Int?             @map("equipment_id")
+  equipment     Equipment?       @relation(fields: [equipmentId], references: [id])
+  categoryId    Int?             @map("category_id")
+  category      Referential?     @relation("DocumentCategory", fields: [categoryId], references: [id])
+  filename      String           @db.VarChar(256)
+  mime          String?          @db.VarChar(128)
   /// NULL = pas de fichier (encore) : une pièce reprise sans son acte.
   size          Int?
-  docDate       DateTime?    @map("doc_date") @db.Date
-  uploadedBy    String?      @map("uploaded_by") @db.VarChar(64)
-  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  docDate       DateTime?        @map("doc_date") @db.Date
+  uploadedBy    String?          @map("uploaded_by") @db.VarChar(64)
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz
   content       DocumentContent?
 
   @@index([softwareId])
