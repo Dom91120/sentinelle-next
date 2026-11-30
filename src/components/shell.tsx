@@ -73,7 +73,7 @@ export function Shell({
   extraJs,
 }: ShellProps) {
   const [domActif, entreeActif] = entreeActive(pathname);
-  const adminVisible = user.isAdmin || user.canView("alerts");
+  const adminVisible = user.isAdmin || user.canView("alerts") || user.canEdit();
   const adminOuvert = domActif?.key === "administration";
   return (
     <>
@@ -162,16 +162,6 @@ export function Shell({
                     ) : null}
                   </a>
                 ))}
-              {dom.key === "aujourdhui" && user.canEdit() && counts.trash ? (
-                <a
-                  href="/trash"
-                  className={`sidebar-link${pathname === "/trash" ? " active" : ""}`}
-                >
-                  <Icone bi="bi-trash3" />
-                  <span>Corbeille</span>
-                  <span className="badge bg-secondary rounded-pill ms-auto">{counts.trash}</span>
-                </a>
-              ) : null}
             </div>
           ))}
 
@@ -200,6 +190,19 @@ export function Shell({
                     <span>{e.label}</span>
                   </a>
                 ))}
+              {/* La corbeille, sous Préférences : pour qui peut modifier (restaurer, purger). */}
+              {user.canEdit() ? (
+                <a
+                  href="/trash"
+                  className={`sidebar-link${pathname === "/trash" ? " active" : ""}`}
+                >
+                  <Icone bi="bi-trash3" />
+                  <span>Corbeille</span>
+                  {counts.trash ? (
+                    <span className="badge bg-secondary rounded-pill ms-auto">{counts.trash}</span>
+                  ) : null}
+                </a>
+              ) : null}
             </details>
           ) : null}
         </nav>

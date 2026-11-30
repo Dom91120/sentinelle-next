@@ -22,10 +22,19 @@ const COPIE_JS = `document.addEventListener('DOMContentLoaded', function () {
 });`;
 
 /** agenda.html */
-export default async function Agenda() {
+export default async function Agenda({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const page = await contextePage();
   const { user, csrf, nonce } = page;
-  const [, items] = await agendaItems(user);
+  const [, tous] = await agendaItems(user);
+  // Onglets par type d'échéance (certificat, contrat, garantie…), dans l'ordre d'apparition.
+  const types = [...new Set(tous.map((i) => i.cat))].sort((a, b) => a.localeCompare(b, "fr"));
+  const demande = (await searchParams).type;
+  const type = typeof demande === "string" && types.includes(demande) ? demande : "";
+  const items = type ? tous.filter((i) => i.cat === type) : tous;
   const base = (user.settings.APP_BASE_URL ?? "").replace(/\/+$/, "");
   const icsUrl = user.icsToken ? `${base}/agenda.ics?token=${user.icsToken}` : null;
   const buckets: [string, typeof items, string][] = [
@@ -115,6 +124,24 @@ export default async function Agenda() {
           </>
         )}
       </div>
+
+      {types.length > 1 ? (
+        <div className="seg-tabs mb-3">
+          <a className={`seg-tab${!type ? " active" : ""}`} href="/agenda">
+            Tous <span className="seg-tab-count">{tous.length}</span>
+          </a>
+          {types.map((cat) => (
+            <a
+              key={cat}
+              className={`seg-tab${type === cat ? " active" : ""}`}
+              href={`/agenda?type=${encodeURIComponent(cat)}`}
+            >
+              {cat}{" "}
+              <span className="seg-tab-count">{tous.filter((i) => i.cat === cat).length}</span>
+            </a>
+          ))}
+        </div>
+      ) : null}
 
       {!buckets.length ? (
         <div className="data-card p-5 text-center text-muted">

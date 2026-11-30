@@ -226,7 +226,7 @@ export const ADMINISTRATION: NavDomaine = {
 
 /** Pages sans entrée de menu mais appartenant à un domaine : chemin → (domaine, libellé). */
 const ORPHELINS: Record<string, [string, string]> = {
-  "/trash": ["aujourdhui", "Corbeille"],
+  "/trash": ["administration", "Corbeille"],
   "/etat": ["aujourdhui", "Par état"],
   "/search": ["aujourdhui", "Recherche"],
   "/profile": ["administration", "Mon profil"],
