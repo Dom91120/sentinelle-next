@@ -18,7 +18,7 @@ import { createWriteStream } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import archiver from "archiver";
+import { ZipArchive } from "archiver";
 import { exportCsv, SPECS } from "@/server/csv-io";
 import { prisma } from "@/server/db";
 import { dumpVers } from "@/server/db-backup";
@@ -206,7 +206,7 @@ export async function buildFullExport(sansDocuments = false): Promise<[string, s
     const documents = sansDocuments ? [] : await ecrireDocuments(path.join(travail, "documents"));
     await new Promise<void>((resolve, reject) => {
       const sortie = createWriteStream(zipPath);
-      const zip = archiver("zip", { zlib: { level: 6 } });
+      const zip = new ZipArchive({ zlib: { level: 6 } });
       sortie.on("close", () => resolve());
       zip.on("error", reject);
       zip.pipe(sortie);

@@ -598,6 +598,54 @@ function WidgetBody({
 
 import React from "react";
 
+function Widget({
+  k,
+  meta,
+  d,
+  csrf,
+  canEdit,
+  nonce,
+}: {
+  k: string;
+  meta: Map<string, (typeof DASHBOARD_WIDGETS)[number]>;
+  d: DashboardData;
+  csrf: string;
+  canEdit: boolean;
+  nonce?: string;
+}) {
+  const m = meta.get(k);
+  if (!m) return null;
+  return (
+    <section
+      className="dash-widget"
+      data-widget={k}
+      style={{ "--w-span": d.dashSpans[k] } as React.CSSProperties}
+    >
+      <div className="dash-widget-bar">
+        <span className="dash-drag" title="Glisser pour déplacer" aria-hidden="true">
+          <Icone bi="bi-grip-vertical" taille="1em" />
+        </span>
+        <span className="dash-widget-name">
+          <Icone bi={m.icon} taille={14} classes="me-1" />
+          {m.label}
+        </span>
+        <button
+          type="button"
+          className="dash-toggle"
+          data-widget={k}
+          title="Masquer / afficher ce bloc"
+        >
+          <Icone bi="bi-eye-slash" taille="1em" />
+        </button>
+      </div>
+      <div className="dash-widget-body">
+        <WidgetBody k={k} d={d} csrf={csrf} canEdit={canEdit} nonce={nonce} />
+      </div>
+      <span className="dash-resize" title="Redimensionner (largeur)" aria-hidden="true" />
+    </section>
+  );
+}
+
 export default async function DashboardPage() {
   const page = await contextePage();
   const d = await dashboardData(page.user);
@@ -614,39 +662,7 @@ export default async function DashboardPage() {
     return bouts.length ? ` · ${bouts.join(", ")}` : " · rien à traiter";
   })();
   const jourLong = dateLongue(d.today);
-  const Widget = ({ k }: { k: string }) => {
-    const m = meta.get(k);
-    if (!m) return null;
-    return (
-      <section
-        className="dash-widget"
-        data-widget={k}
-        style={{ "--w-span": d.dashSpans[k] } as React.CSSProperties}
-      >
-        <div className="dash-widget-bar">
-          <span className="dash-drag" title="Glisser pour déplacer" aria-hidden="true">
-            <Icone bi="bi-grip-vertical" taille="1em" />
-          </span>
-          <span className="dash-widget-name">
-            <Icone bi={m.icon} taille={14} classes="me-1" />
-            {m.label}
-          </span>
-          <button
-            type="button"
-            className="dash-toggle"
-            data-widget={k}
-            title="Masquer / afficher ce bloc"
-          >
-            <Icone bi="bi-eye-slash" taille="1em" />
-          </button>
-        </div>
-        <div className="dash-widget-body">
-          <WidgetBody k={k} d={d} csrf={page.csrf} canEdit={canEdit} nonce={page.nonce} />
-        </div>
-        <span className="dash-resize" title="Redimensionner (largeur)" aria-hidden="true" />
-      </section>
-    );
-  };
+  const widgetProps = { meta, d, csrf: page.csrf, canEdit, nonce: page.nonce };
   return (
     <>
       <div className="d-flex justify-content-between align-items-center mb-4">
@@ -701,7 +717,7 @@ export default async function DashboardPage() {
           </div>
           <div id="dashTrayItems" className="dash-tray-items">
             {d.dashHidden.map((k) => (
-              <Widget key={k} k={k} />
+              <Widget key={k} k={k} {...widgetProps} />
             ))}
             <div
               id="dashTrayEmpty"
@@ -720,7 +736,7 @@ export default async function DashboardPage() {
         data-csrf={page.csrf}
       >
         {d.dashVisible.map((k) => (
-          <Widget key={k} k={k} />
+          <Widget key={k} k={k} {...widgetProps} />
         ))}
       </div>
 
