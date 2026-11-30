@@ -1,8 +1,14 @@
+import { ChoixColonnes, scriptColonnes } from "@/components/colonnes";
 import { Icone } from "@/components/icones";
 import { Barre, PaginationBar, Vide } from "@/components/liste";
+import { ScriptDiffere } from "@/components/scripts";
 import { aujourdhui } from "@/lib/libelles";
 import { contractStatus } from "@/lib/statuts";
-import { TableauContrats } from "@/modules/contracts/vues";
+import {
+  COLONNES_CONTRATS,
+  COLONNES_CONTRATS_DEFAUT,
+  TableauContrats,
+} from "@/modules/contracts/vues";
 import { seuilsDe } from "@/server/config-store";
 import { prisma } from "@/server/db";
 import { contexteModule } from "@/server/module";
@@ -62,7 +68,12 @@ export default async function ContractsList({ searchParams }: { searchParams: Pa
         </div>
       </div>
 
-      <Barre q={q} pathname={page.pathname} search={page.search} />
+      <Barre
+        q={q}
+        pathname={page.pathname}
+        search={page.search}
+        droite={<ChoixColonnes colonnes={COLONNES_CONTRATS} />}
+      />
 
       <div className="data-card">
         <div className="table-responsive">
@@ -72,9 +83,11 @@ export default async function ContractsList({ searchParams }: { searchParams: Pa
             total={false}
             filtrable
             seuils={seuils}
+            colonnes
+            id="ctTable"
             vide={
               <Vide
-                colonnes={8}
+                colonnes={COLONNES_CONTRATS.length + 2}
                 message="Aucun contrat."
                 urlAjout={user.canEdit("contracts") ? "/contracts/create" : null}
                 icone="bi-file-earmark-text"
@@ -84,6 +97,10 @@ export default async function ContractsList({ searchParams }: { searchParams: Pa
         </div>
       </div>
       <PaginationBar p={p} pathname={page.pathname} search={page.search} />
+      <ScriptDiffere
+        code={scriptColonnes("ct_cols_v1", "ctTable", COLONNES_CONTRATS_DEFAUT)}
+        nonce={page.nonce}
+      />
     </>
   );
 }

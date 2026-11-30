@@ -3674,3 +3674,8 @@ div:has(> div > .page-title) .page-subtitle { margin-top: -1px; font-size: 0.74r
 .qa-modal-fiche .modal-body { padding: 12px 16px; background: var(--page); }
 .qa-modal-fiche .modal-body > div > .data-card { margin-bottom: 0 !important; }
 .qa-modal-fiche [data-qa-error]:not(.d-none) { margin-top: 10px !important; }
+/* Listes a colonnes au choix (logiciels, fournisseurs) : hors du choix par
+   defaut, la table reprend une largeur automatique ; les largeurs fixes du
+   colgroup ne valent que pour les colonnes par defaut. */
+.table.colonnes-libres { table-layout: auto; }
+.table.colonnes-libres colgroup { display: none; }

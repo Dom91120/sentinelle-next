@@ -751,6 +751,39 @@ function milliers(n: number): string {
     .replace(/\B(?=(\d{3})+(?!\d))/g, " ");
 }
 
+/** Colonnes au choix de la liste des contrats (le nom et le statut restent affichés). */
+export const COLONNES_CONTRATS: [string, string][] = [
+  ["ref", "Réf."],
+  ["fournisseur", "Fournisseur"],
+  ["couvre", "Couvre"],
+  ["periode", "Période"],
+  ["agir", "Agir avant"],
+  ["montant", "Montant annuel"],
+  ["type", "Type"],
+  ["nature", "Nature"],
+  ["ref_fournisseur", "Réf. fournisseur"],
+  ["montant_max", "Montant annuel max"],
+  ["cout_total", "Coût total"],
+  ["duree_ferme", "Durée ferme"],
+  ["reconductions", "Reconductions"],
+  ["tacite", "Reconduction tacite"],
+  ["preavis", "Préavis"],
+  ["budget", "Code budgétaire"],
+  ["commande", "Commande signée le"],
+  ["description", "Description"],
+];
+export const COLONNES_CONTRATS_DEFAUT = [
+  "ref",
+  "fournisseur",
+  "couvre",
+  "periode",
+  "agir",
+  "montant",
+];
+const CONTRATS_SUPPLEMENTAIRES = COLONNES_CONTRATS.filter(
+  ([k]) => !COLONNES_CONTRATS_DEFAUT.includes(k),
+);
+
 /** contracts/_tableau.html */
 export function TableauContrats({
   contracts,
@@ -759,6 +792,8 @@ export function TableauContrats({
   filtrable = false,
   seuils,
   vide,
+  colonnes = false,
+  id,
 }: {
   contracts: ContratComplet[];
   today: Date;
@@ -766,7 +801,11 @@ export function TableauContrats({
   filtrable?: boolean;
   seuils: Seuils;
   vide: React.ReactNode;
+  /** Colonnes au choix (liste des contrats) : cellules marquées data-col, colonnes en plus. */
+  colonnes?: boolean;
+  id?: string;
 }) {
+  const dc = (k: string) => (colonnes ? { "data-col": k } : {});
   let somme = 0;
   const lignes = contracts.map((c) => {
     const courant = contractEnCours(c, today);
@@ -776,12 +815,33 @@ export function TableauContrats({
     const jours = contractDaysLeft(c, today);
     const logiciels = c.software.map((l) => l.software);
     const equipements = c.equipments.map((l) => l.equipment);
+    const valeurs: Record<string, string> = colonnes
+      ? {
+          type: contractKindLabel(c),
+          nature: natureLabel(c),
+          ref_fournisseur: c.supplierReference ?? "",
+          montant_max: c.costMaxYearly ? `${milliers(c.costMaxYearly)} €` : "",
+          cout_total: c.costTotal ? `${milliers(c.costTotal)} €` : "",
+          duree_ferme: c.firmYears ? `${c.firmYears} an${c.firmYears > 1 ? "s" : ""}` : "",
+          reconductions: c.renewals
+            ? `${c.renewals} × ${c.renewalYears ?? "?"} an${(c.renewalYears ?? 0) > 1 ? "s" : ""}`
+            : "",
+          tacite: c.autoRenew ? "Oui" : "Non",
+          preavis: c.noticeDays ? `${c.noticeDays} j` : "",
+          budget: c.budgetCode ?? "",
+          commande: c.orderSignedOn ? dateCourte(c.orderSignedOn) : "",
+          description: c.description ?? "",
+        }
+      : {};
     return (
       <tr
         key={c.id}
         className={`${filtrable ? `row-${statut}` : ""}${!courant ? " contrat-hors-periode" : ""}`}
       >
-        <td className={`small text-nowrap cell-ref${c.reference ? " fw-medium" : ""}`}>
+        <td
+          {...dc("ref")}
+          className={`small text-nowrap cell-ref${c.reference ? " fw-medium" : ""}`}
+        >
           {c.reference ? (
             <a href={`/contracts/${c.id}`} className="text-decoration-none">
               {c.reference}
@@ -805,7 +865,7 @@ export function TableauContrats({
               : ""}
           </small>
         </td>
-        <td className="small cell-fournisseur">
+        <td {...dc("fournisseur")} className="small cell-fournisseur">
           {c.supplier ? (
             <a href={`/suppliers/${c.supplierId}`} className="fw-medium text-decoration-none">
               {c.supplier.name}
@@ -814,7 +874,7 @@ export function TableauContrats({
             <span className="text-muted">—</span>
           )}
         </td>
-        <td className="small cell-couvre">
+        <td {...dc("couvre")} className="small cell-couvre">
           {logiciels.map((sw) => (
             <a
               key={`s${sw.id}`}
@@ -841,7 +901,7 @@ export function TableauContrats({
           ))}
           {!logiciels.length && !equipements.length ? <span className="text-muted">—</span> : null}
         </td>
-        <td className="small cell-periode text-muted">
+        <td {...dc("periode")} className="small cell-periode text-muted">
           {c.startDate || c.endDate ? (
             <>
               <span className="d-block">{c.startDate ? dateCourte(c.startDate) : "…"}</span>
@@ -851,7 +911,7 @@ export function TableauContrats({
             "—"
           )}
         </td>
-        <td className="small text-nowrap">
+        <td {...dc("agir")} className="small text-nowrap">
           {deadline ? (
             <>
               {dateCourte(deadline)}
@@ -863,7 +923,7 @@ export function TableauContrats({
             "—"
           )}
         </td>
-        <td className="small text-end text-nowrap">
+        <td {...dc("montant")} className="small text-end text-nowrap">
           {c.costYearly ? `${milliers(c.costYearly)} €` : "—"}
           {c.costMaxYearly ? (
             <small className="d-block text-muted">max {milliers(c.costMaxYearly)} €</small>
@@ -883,11 +943,19 @@ export function TableauContrats({
             </span>
           )}
         </td>
+        {colonnes
+          ? CONTRATS_SUPPLEMENTAIRES.map(([k]) => (
+              <td key={k} data-col={k} className="small">
+                {valeurs[k] || <span className="text-faint">—</span>}
+              </td>
+            ))
+          : null}
       </tr>
     );
   });
   return (
     <table
+      id={id}
       className={`table table-hover mb-0 contrats-fournisseur${filtrable ? " js-filterable" : ""}`}
     >
       {/* Colonnes fixes : le nom du contrat (colonne sans largeur, qui prend le reste) se
@@ -905,16 +973,25 @@ export function TableauContrats({
       </colgroup>
       <thead>
         <tr>
-          <th>Réf.</th>
+          <th {...dc("ref")}>Réf.</th>
           <th>Contrat</th>
-          <th>Fournisseur</th>
-          <th>Couvre</th>
-          <th>Période</th>
-          <th className="text-nowrap">Agir avant</th>
-          <th className="text-end text-nowrap" title="Montant annuel">
+          <th {...dc("fournisseur")}>Fournisseur</th>
+          <th {...dc("couvre")}>Couvre</th>
+          <th {...dc("periode")}>Période</th>
+          <th {...dc("agir")} className="text-nowrap">
+            Agir avant
+          </th>
+          <th {...dc("montant")} className="text-end text-nowrap" title="Montant annuel">
             Mt annuel
           </th>
           <th className="text-center">Statut</th>
+          {colonnes
+            ? CONTRATS_SUPPLEMENTAIRES.map(([k, l]) => (
+                <th key={k} data-col={k}>
+                  {l}
+                </th>
+              ))
+            : null}
         </tr>
       </thead>
       <tbody>{lignes.length ? lignes : vide}</tbody>

@@ -1,5 +1,7 @@
+import { ChoixColonnes, scriptColonnes } from "@/components/colonnes";
 import { Icone } from "@/components/icones";
 import { Barre, PaginationBar } from "@/components/liste";
+import { ScriptDiffere } from "@/components/scripts";
 import { kindLabel, SEARCH_FIELDS } from "@/modules/suppliers/server";
 import { prisma } from "@/server/db";
 import { contexteModule } from "@/server/module";
@@ -9,6 +11,30 @@ import { triNoms } from "@/server/tri-fiches";
 export const metadata = { title: "Fournisseurs - Sentinelle" };
 
 type Params = Promise<Record<string, string | string[] | undefined>>;
+
+// Colonnes au choix (comme pour le matériel). Le nom du fournisseur reste toujours affiché.
+const COLONNES: [string, string][] = [
+  ["commercial", "Contact commercial"],
+  ["support", "Support"],
+  ["horaires", "Horaires du support"],
+  ["type", "Type"],
+  ["ref_client", "N° client"],
+  ["adresse", "Adresse"],
+  ["ville", "Ville"],
+  ["commercial2", "Second contact commercial"],
+  ["admin", "Contact administratif"],
+  ["dpo", "DPO"],
+  ["logiciels", "Logiciels"],
+  ["contrats", "Contrats"],
+  ["notes", "Notes"],
+];
+const DEFAUTS = ["commercial", "support", "horaires"];
+const SUPPLEMENTAIRES = COLONNES.filter(([k]) => !DEFAUTS.includes(k));
+
+/** « Nom · courriel · téléphone », sans les morceaux vides. */
+function contact(...morceaux: (string | null | undefined)[]): string {
+  return morceaux.filter(Boolean).join(" · ");
+}
 
 /** suppliers/list.html */
 export default async function SuppliersList({ searchParams }: { searchParams: Params }) {
@@ -20,6 +46,27 @@ export default async function SuppliersList({ searchParams }: { searchParams: Pa
   suppliers = textSearch(suppliers, q, SEARCH_FIELDS as (keyof (typeof suppliers)[number])[]);
   const perPage = await resolvePerPage(params, page.user, "suppliers.list");
   const [rows, p] = paginate(suppliers, params, perPage);
+  const ids = rows.map((s) => s.id);
+  const [logiciels, contrats] = await Promise.all([
+    prisma.software.findMany({
+      where: { supplierId: { in: ids }, isActive: true },
+      select: { supplierId: true, name: true },
+      orderBy: { name: "asc" },
+    }),
+    prisma.contract.findMany({
+      where: { supplierId: { in: ids }, isActive: true },
+      select: { supplierId: true, name: true },
+      orderBy: { name: "asc" },
+    }),
+  ]);
+  const regrouper = (lst: { supplierId: number | null; name: string }[]) => {
+    const m = new Map<number, string[]>();
+    for (const x of lst)
+      if (x.supplierId) m.set(x.supplierId, [...(m.get(x.supplierId) ?? []), x.name]);
+    return m;
+  };
+  const logicielsPar = regrouper(logiciels);
+  const contratsPar = regrouper(contrats);
   const { user } = page;
   return (
     <>
@@ -41,11 +88,16 @@ export default async function SuppliersList({ searchParams }: { searchParams: Pa
         </div>
       </div>
 
-      <Barre q={q} pathname={page.pathname} search={page.search} />
+      <Barre
+        q={q}
+        pathname={page.pathname}
+        search={page.search}
+        droite={<ChoixColonnes colonnes={COLONNES} />}
+      />
 
       <div className="data-card">
         <div className="table-responsive">
-          <table className="table table-hover mb-0 tableau-fournisseurs">
+          <table className="table table-hover mb-0 tableau-fournisseurs" id="supTable">
             <colgroup>
               <col style={{ width: "26%" }} />
               <col style={{ width: "27%" }} />
@@ -55,9 +107,14 @@ export default async function SuppliersList({ searchParams }: { searchParams: Pa
             <thead>
               <tr>
                 <th>Fournisseur</th>
-                <th>Contact commercial</th>
-                <th>Support</th>
-                <th>Horaires du support</th>
+                <th data-col="commercial">Contact commercial</th>
+                <th data-col="support">Support</th>
+                <th data-col="horaires">Horaires du support</th>
+                {SUPPLEMENTAIRES.map(([k, l]) => (
+                  <th key={k} data-col={k}>
+                    {l}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
@@ -66,6 +123,22 @@ export default async function SuppliersList({ searchParams }: { searchParams: Pa
                   const ccNom = s.commercialContact || s.contactName;
                   const ccMail = s.commercialEmail || s.email;
                   const ccTel = s.commercialPhone || s.phone;
+                  const valeurs: Record<string, string> = {
+                    type: kindLabel(s),
+                    ref_client: s.customerRef ?? "",
+                    adresse: [s.address, s.postalCode].filter(Boolean).join(" "),
+                    ville: s.city ?? "",
+                    commercial2: contact(
+                      s.commercialContact2,
+                      s.commercialEmail2,
+                      s.commercialPhone2,
+                    ),
+                    admin: contact(s.adminContact, s.adminEmail, s.adminPhone),
+                    dpo: contact(s.dpoContact, s.dpoEmail, s.dpoPhone),
+                    logiciels: (logicielsPar.get(s.id) ?? []).join(", "),
+                    contrats: (contratsPar.get(s.id) ?? []).join(", "),
+                    notes: s.notes ?? "",
+                  };
                   return (
                     <tr key={s.id}>
                       <td>
@@ -96,7 +169,7 @@ export default async function SuppliersList({ searchParams }: { searchParams: Pa
                           </a>
                         ) : null}
                       </td>
-                      <td>
+                      <td data-col="commercial">
                         <div className="pile">
                           {ccMail ? (
                             <a
@@ -123,7 +196,7 @@ export default async function SuppliersList({ searchParams }: { searchParams: Pa
                           ) : null}
                         </div>
                       </td>
-                      <td>
+                      <td data-col="support">
                         <div className="pile">
                           {s.supportUrl ? (
                             <a
@@ -158,16 +231,21 @@ export default async function SuppliersList({ searchParams }: { searchParams: Pa
                           ) : null}
                         </div>
                       </td>
-                      <td className="cell-horaires text-muted">
+                      <td data-col="horaires" className="cell-horaires text-muted">
                         {s.hours ? <span className="d-block">{s.hours}</span> : null}
                         {s.hours2 ? <span className="d-block">{s.hours2}</span> : null}
                       </td>
+                      {SUPPLEMENTAIRES.map(([k]) => (
+                        <td key={k} data-col={k} className="cell-horaires">
+                          {valeurs[k]}
+                        </td>
+                      ))}
                     </tr>
                   );
                 })
               ) : (
                 <tr>
-                  <td colSpan={4} className="text-center py-4 text-muted">
+                  <td colSpan={COLONNES.length + 1} className="text-center py-4 text-muted">
                     <Icone bi="bi-building" taille="1em" style="font-size: 2rem;" />
                     <p className="mt-2 mb-0">
                       Aucun fournisseur.{" "}
@@ -186,6 +264,7 @@ export default async function SuppliersList({ searchParams }: { searchParams: Pa
       </div>
 
       <PaginationBar p={p} pathname={page.pathname} search={page.search} />
+      <ScriptDiffere code={scriptColonnes("sup_cols_v1", "supTable", DEFAUTS)} nonce={page.nonce} />
     </>
   );
 }

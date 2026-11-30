@@ -1,21 +1,56 @@
+import { ChoixColonnes, scriptColonnes } from "@/components/colonnes";
 import { Icone } from "@/components/icones";
 import { Barre, PaginationBar } from "@/components/liste";
+import { ScriptDiffere } from "@/components/scripts";
+import { dateCourte } from "@/lib/libelles";
 import {
+  authModeLabel,
   criticalityColor,
   criticalityLabel,
+  gdprLocationLabel,
   lifecycleColor,
   lifecycleLabel,
-  SEARCH_FIELDS,
+  sourceTypeLabel,
 } from "@/modules/software/server";
 import { prisma } from "@/server/db";
 import { chargerLogiciels } from "@/server/donnees";
 import { contexteModule } from "@/server/module";
-import { paginate, resolvePerPage, textSearch } from "@/server/paging";
+import { paginate, resolvePerPage } from "@/server/paging";
+import { simplifier } from "@/server/suivi";
 import { triNoms } from "@/server/tri-fiches";
 
 export const metadata = { title: "Logiciels métiers - Sentinelle" };
 
 type Params = Promise<Record<string, string | string[] | undefined>>;
+
+// Colonnes au choix (comme pour le matériel). Le nom du logiciel reste toujours affiché.
+const COLONNES: [string, string][] = [
+  ["editeur", "Éditeur"],
+  ["services", "Services"],
+  ["criticite", "Criticité"],
+  ["cycle", "Cycle de vie"],
+  ["hebergement", "Hébergement"],
+  ["version", "Version"],
+  ["technologie", "Technologie"],
+  ["serveurs", "Serveurs"],
+  ["responsable", "Responsable"],
+  ["responsable_tech", "Responsable technique"],
+  ["source", "Type de licence"],
+  ["auth", "Authentification"],
+  ["utilisateurs", "Utilisateurs"],
+  ["mise_en_service", "Mise en service"],
+  ["rgpd", "Données personnelles"],
+  ["localisation", "Localisation des données"],
+  ["url", "Adresse"],
+  ["description", "Description"],
+];
+const DEFAUTS = ["editeur", "services", "criticite", "cycle", "hebergement"];
+const SUPPLEMENTAIRES = COLONNES.filter(([k]) => !DEFAUTS.includes(k));
+const HEBERGEMENT: Record<string, string> = {
+  saas: "SaaS",
+  hybride: "Hybride",
+  on_premise: "On premise",
+};
 
 /** software/list.html */
 export default async function SoftwareList({ searchParams }: { searchParams: Params }) {
@@ -35,25 +70,50 @@ export default async function SoftwareList({ searchParams }: { searchParams: Par
   const counts = Object.fromEntries(
     Object.entries(match).map(([k, fn]) => [k, tous.filter(fn).length]),
   );
-  let items = host in match ? tous.filter(match[host]) : tous;
-  items = textSearch(items, q, SEARCH_FIELDS as (keyof (typeof items)[number])[]);
-  const perPage = await resolvePerPage(params, page.user, "software.list");
-  const [rows, p] = paginate(items, params, perPage);
-  const ids = rows.map((s) => s.id);
-  const [technos, services] = await Promise.all([
+  const ids = tous.map((s) => s.id);
+  const [technos, services, serveurs] = await Promise.all([
     prisma.referential.findMany({
-      where: { id: { in: rows.map((s) => s.technologyId).filter((x): x is number => x !== null) } },
+      where: { id: { in: tous.map((s) => s.technologyId).filter((x): x is number => x !== null) } },
     }),
     prisma.softwareService.findMany({
       where: { softwareId: { in: ids } },
       orderBy: { userServiceId: "asc" },
       include: { userService: { select: { name: true } } },
     }),
+    prisma.softwareEquipment.findMany({
+      where: { softwareId: { in: ids } },
+      include: { equipment: { select: { name: true } } },
+    }),
   ]);
   const technoPar = new Map(technos.map((t) => [t.id, t.label]));
   const servicesPar = new Map<number, string[]>();
   for (const l of services)
     servicesPar.set(l.softwareId, [...(servicesPar.get(l.softwareId) ?? []), l.userService.name]);
+  const serveursPar = new Map<number, string[]>();
+  for (const l of serveurs)
+    serveursPar.set(l.softwareId, [...(serveursPar.get(l.softwareId) ?? []), l.equipment.name]);
+  let items = host in match ? tous.filter(match[host]) : tous;
+  // Recherche sur tous les champs : texte du logiciel, libellés et fiches liées.
+  if (q) {
+    const ql = simplifier(q.trim());
+    items = items.filter((s) => {
+      const texte = [
+        ...Object.values(s).filter((v) => typeof v === "string" || typeof v === "number"),
+        s.supplier?.name,
+        s.technologyId ? technoPar.get(s.technologyId) : "",
+        HEBERGEMENT[s.hosting],
+        lifecycleLabel(s),
+        s.sourceType ? sourceTypeLabel(s) : "",
+        s.authMode ? authModeLabel(s) : "",
+        s.criticality ? criticalityLabel(s) : "",
+        ...(servicesPar.get(s.id) ?? []),
+        ...(serveursPar.get(s.id) ?? []),
+      ].join(" ");
+      return simplifier(texte).includes(ql);
+    });
+  }
+  const perPage = await resolvePerPage(params, page.user, "software.list");
+  const [rows, p] = paginate(items, params, perPage);
   const { user } = page;
   const qs = q ? `&q=${encodeURIComponent(q)}` : "";
   const tabs: [string, string, number][] = [
@@ -87,6 +147,8 @@ export default async function SoftwareList({ searchParams }: { searchParams: Par
         hidden={{ host }}
         pathname={page.pathname}
         search={page.search}
+        placeholder="Rechercher dans tous les champs…"
+        droite={<ChoixColonnes colonnes={COLONNES} />}
         segments={
           <div className="seg-tabs">
             {tabs.map(([val, lbl, cnt]) => (
@@ -105,7 +167,7 @@ export default async function SoftwareList({ searchParams }: { searchParams: Par
 
       <div className="data-card">
         <div className="table-responsive">
-          <table className="table table-hover mb-0 align-middle tableau-logiciels">
+          <table className="table table-hover mb-0 align-middle tableau-logiciels" id="swTable">
             <colgroup>
               <col style={{ width: "35%" }} />
               <col style={{ width: "30%" }} />
@@ -117,11 +179,22 @@ export default async function SoftwareList({ searchParams }: { searchParams: Par
             <thead>
               <tr>
                 <th>Logiciel</th>
-                <th>Éditeur</th>
-                <th>Services</th>
-                <th className="text-center pe-0">Criticité</th>
-                <th className="text-center pe-0">Cycle de vie</th>
-                <th className="text-center pe-0">Hébergement</th>
+                <th data-col="editeur">Éditeur</th>
+                <th data-col="services">Services</th>
+                <th data-col="criticite" className="text-center pe-0">
+                  Criticité
+                </th>
+                <th data-col="cycle" className="text-center pe-0">
+                  Cycle de vie
+                </th>
+                <th data-col="hebergement" className="text-center pe-0">
+                  Hébergement
+                </th>
+                {SUPPLEMENTAIRES.map(([k, l]) => (
+                  <th key={k} data-col={k}>
+                    {l}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
@@ -130,6 +203,23 @@ export default async function SoftwareList({ searchParams }: { searchParams: Par
                   const cc = criticalityColor(s);
                   const lc = lifecycleColor(s);
                   const techno = s.technologyId ? technoPar.get(s.technologyId) : null;
+                  const valeurs: Record<string, string> = {
+                    version: s.version ?? "",
+                    technologie: techno ?? "",
+                    serveurs: (serveursPar.get(s.id) ?? []).join(", "),
+                    responsable: s.responsible ?? "",
+                    responsable_tech: s.techResponsible ?? "",
+                    source: s.sourceType ? sourceTypeLabel(s) : "",
+                    auth: s.authMode ? authModeLabel(s) : "",
+                    utilisateurs:
+                      s.usersCount != null
+                        ? `${s.usersCount}${s.usersMax ? ` / ${s.usersMax}` : ""}`
+                        : "",
+                    mise_en_service: s.serviceDate ? dateCourte(s.serviceDate) : "",
+                    rgpd: s.gdprPersonalData ? "Oui" : "Non",
+                    localisation: s.gdprPersonalData ? gdprLocationLabel(s) : "",
+                    description: s.description ?? "",
+                  };
                   return (
                     <tr key={s.id}>
                       <td className="cell-logiciel">
@@ -166,7 +256,7 @@ export default async function SoftwareList({ searchParams }: { searchParams: Par
                           <small className="d-block text-truncate text-faint">{techno}</small>
                         ) : null}
                       </td>
-                      <td className="text-truncate">
+                      <td data-col="editeur" className="text-truncate">
                         {s.internalDev ? (
                           <span className="text-muted" title="Développement interne">
                             Développement interne
@@ -183,10 +273,10 @@ export default async function SoftwareList({ searchParams }: { searchParams: Par
                           <span className="text-muted">—</span>
                         )}
                       </td>
-                      <td className="cell-services text-muted">
+                      <td data-col="services" className="cell-services text-muted">
                         {(servicesPar.get(s.id) ?? []).join(" · ") || "—"}
                       </td>
-                      <td className="text-center pe-0">
+                      <td data-col="criticite" className="text-center pe-0">
                         {s.criticality ? (
                           <span
                             className={`badge-status ${cc === "secondary" ? "badge-muted" : `badge-${cc}`}`}
@@ -197,14 +287,14 @@ export default async function SoftwareList({ searchParams }: { searchParams: Par
                           <span className="text-faint">—</span>
                         )}
                       </td>
-                      <td className="text-center pe-0">
+                      <td data-col="cycle" className="text-center pe-0">
                         <span
                           className={`badge-status ${lc === "secondary" ? "badge-muted" : `badge-${lc}`}`}
                         >
                           {lifecycleLabel(s)}
                         </span>
                       </td>
-                      <td className="text-center pe-0">
+                      <td data-col="hebergement" className="text-center pe-0">
                         {s.hosting === "saas" ? (
                           <span className="badge-status badge-info">SaaS</span>
                         ) : s.hosting === "hybride" ? (
@@ -213,12 +303,25 @@ export default async function SoftwareList({ searchParams }: { searchParams: Par
                           <span className="badge-status badge-accent">On premise</span>
                         )}
                       </td>
+                      {SUPPLEMENTAIRES.map(([k]) => (
+                        <td key={k} data-col={k}>
+                          {k === "url" && s.url ? (
+                            <a href={s.url} target="_blank" rel="noreferrer noopener">
+                              <small>{s.url}</small>
+                            </a>
+                          ) : (
+                            <small className={valeurs[k] ? undefined : "text-faint"}>
+                              {valeurs[k] || "—"}
+                            </small>
+                          )}
+                        </td>
+                      ))}
                     </tr>
                   );
                 })
               ) : (
                 <tr>
-                  <td colSpan={6} className="text-center py-4 text-muted">
+                  <td colSpan={COLONNES.length + 1} className="text-center py-4 text-muted">
                     <Icone bi="bi-window-stack" taille="1em" style="font-size: 2rem;" />
                     <p className="mt-2 mb-0">
                       Aucun logiciel.{" "}
@@ -240,6 +343,7 @@ export default async function SoftwareList({ searchParams }: { searchParams: Par
       </div>
 
       <PaginationBar p={p} pathname={page.pathname} search={page.search} />
+      <ScriptDiffere code={scriptColonnes("sw_cols_v1", "swTable", DEFAUTS)} nonce={page.nonce} />
     </>
   );
 }
