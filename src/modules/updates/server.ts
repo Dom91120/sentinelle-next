@@ -46,6 +46,8 @@ export type Asset = {
   os?: string | null;
   /** Le référent technique (compte Sentinelle) : « réalisé par » proposé par défaut. */
   referentId?: string | null;
+  /** La dernière version connue (dernière MAJ de la fiche) : « Version actuelle » proposée. */
+  version?: string | null;
 };
 
 /** Un serveur Windows ou Linux (d'après le libellé de son OS). */
@@ -65,11 +67,17 @@ export function cibleValeur(assetType: AssetType, id: number): string {
 
 /** Les fiches proposées par le sélecteur : logiciels métiers (application) et équipements (système). */
 export async function activeAssets(): Promise<Asset[]> {
-  const [apps, systems, comptes] = await Promise.all([
+  const [apps, systems, comptes, majs] = await Promise.all([
     prisma.software.findMany({
       where: { isActive: true },
       orderBy: { name: "asc" },
-      select: { id: true, name: true, techResponsible: true, techResponsibleEmail: true },
+      select: {
+        id: true,
+        name: true,
+        version: true,
+        techResponsible: true,
+        techResponsibleEmail: true,
+      },
     }),
     prisma.equipment.findMany({
       where: { isActive: true },
@@ -77,7 +85,21 @@ export async function activeAssets(): Promise<Asset[]> {
       select: { id: true, name: true, os: true, osVersion: true, techReferentId: true },
     }),
     prisma.user.findMany({ select: { id: true, email: true, name: true, username: true } }),
+    // La plus récente mise à jour de chaque fiche (la date de MAJ, sinon l'ordre de saisie).
+    prisma.systemUpdate.findMany({
+      where: { isActive: true },
+      orderBy: [{ lastUpdate: { sort: "desc", nulls: "last" } }, { id: "desc" }],
+      select: { softwareId: true, equipmentId: true, currentVersion: true, latestVersion: true },
+    }),
   ]);
+  // « Version actuelle » proposée pour une nouvelle mise à jour : la « dernière version » de
+  // la mise à jour la plus récente de la fiche (sa version actuelle à défaut).
+  const versionPar = new Map<string, string>();
+  for (const m of majs) {
+    const cle = m.softwareId ? `application:${m.softwareId}` : `system:${m.equipmentId}`;
+    const v = (m.latestVersion || m.currentVersion || "").trim();
+    if ((m.softwareId || m.equipmentId) && v && !versionPar.has(cle)) versionPar.set(cle, v);
+  }
   // Le responsable technique d'un logiciel est un texte (nom, courriel) : on le rapproche
   // d'un compte Sentinelle par le courriel, sinon par le nom ou l'identifiant.
   const bas = (s: string | null | undefined) => (s ?? "").trim().toLowerCase();
@@ -94,6 +116,8 @@ export async function activeAssets(): Promise<Asset[]> {
       name: s.name,
       assetType: "application" as const,
       referentId: referentLogiciel(s),
+      // Sans mise à jour connue : la version portée par la fiche logiciel.
+      version: versionPar.get(`application:${s.id}`) ?? s.version ?? null,
     })),
     ...systems.map((e) => ({
       id: e.id,
@@ -101,6 +125,7 @@ export async function activeAssets(): Promise<Asset[]> {
       assetType: "system" as const,
       os: [e.os, e.osVersion].filter(Boolean).join(" ") || null,
       referentId: e.techReferentId,
+      version: versionPar.get(`system:${e.id}`) ?? null,
     })),
   ];
 }

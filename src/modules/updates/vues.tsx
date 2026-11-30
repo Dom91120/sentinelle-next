@@ -89,6 +89,17 @@ const PICKER_JS = `(function () {
     var auto = !nameInput.value.trim() || nameInput.value.trim() === propose();
     nameInput.addEventListener('input', function () { auto = !nameInput.value.trim(); });
     function renommer() { if (auto) nameInput.value = propose(); }
+    // « Version actuelle » : la dernière version connue de la fiche choisie (celle de sa
+    // mise à jour la plus récente), tant qu'elle n'a pas été saisie à la main.
+    var versionAuto = actuelle && !actuelle.value.trim();
+    if (actuelle) actuelle.addEventListener('input', function () { versionAuto = !actuelle.value.trim(); });
+    function versionConnue() {
+        var opt = picker.selectedOptions[0];
+        if (!actuelle || !versionAuto) return;
+        actuelle.value = (opt && opt.value && opt.dataset.version) || '';
+        actuelle.dispatchEvent(new Event('input', { bubbles: true }));
+        versionAuto = true;
+    }
     // Défaut de « réalisé par » (interne) : le référent technique de la fiche choisie, tant que
     // la personne n'a pas été choisie à la main.
     var personneAuto = personne && !personne.value;
@@ -131,7 +142,7 @@ const PICKER_JS = `(function () {
             if (memeQuePremier) o.selected = false;
         });
     }
-    picker.addEventListener('change', function () { renommer(); referent(); autresSansPremier(); os(); });
+    picker.addEventListener('change', function () { versionConnue(); renommer(); referent(); autresSansPremier(); os(); });
     [actuelle, derniere].forEach(function (c) { if (c) c.addEventListener('input', renommer); });
     typeSel.addEventListener('change', function () { filterPicker(); renommer(); });
     filterPicker();
@@ -273,6 +284,7 @@ export function FormCorps({
                         data-type={a.assetType}
                         data-os={a.os ?? undefined}
                         data-referent={a.referentId ?? undefined}
+                        data-version={a.version ?? undefined}
                       >
                         {a.name}
                       </option>
