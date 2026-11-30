@@ -269,16 +269,25 @@ export default async function InventoryList({ searchParams }: { searchParams: Pa
               : "VM, serveurs physiques, NAS et baies de stockage"}
           </p>
         </div>
-        {user.canEdit("inventory") ? (
-          <div className="page-actions">
-            <a href="/inventory/import" className="btn btn-outline-secondary">
-              <Icone bi="bi-file-earmark-excel" taille="1em" classes="me-1" /> Importer Excel
-            </a>
-            <a href={`/inventory/create?famille=${famille}`} className="btn btn-primary">
-              <Icone bi="bi-plus-lg" taille="1em" classes="me-1" /> Nouvel équipement
-            </a>
-          </div>
-        ) : null}
+        <div className="page-actions">
+          <a
+            href="/data/excel/materiel.xlsx"
+            className="btn btn-outline-secondary"
+            title="Exporter tout le matériel (serveurs et réseau) au format Excel"
+          >
+            <Icone bi="bi-file-earmark-excel" taille="1em" classes="me-1" /> Exporter Excel
+          </a>
+          {user.canEdit("inventory") ? (
+            <>
+              <a href="/inventory/import" className="btn btn-outline-secondary">
+                <Icone bi="bi-file-earmark-excel" taille="1em" classes="me-1" /> Importer Excel
+              </a>
+              <a href={`/inventory/create?famille=${famille}`} className="btn btn-primary">
+                <Icone bi="bi-plus-lg" taille="1em" classes="me-1" /> Nouvel équipement
+              </a>
+            </>
+          ) : null}
+        </div>
       </div>
 
       <form method="GET" id="invFilters">

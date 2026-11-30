@@ -80,6 +80,13 @@ export default async function SuppliersList({ searchParams }: { searchParams: Pa
           </p>
         </div>
         <div className="page-actions">
+          <a
+            href="/data/excel/fournisseurs.xlsx"
+            className="btn btn-outline-secondary"
+            title="Exporter toute la liste au format Excel"
+          >
+            <Icone bi="bi-file-earmark-excel" taille="1em" classes="me-1" /> Excel
+          </a>
           {user.canEdit("suppliers") ? (
             <a href="/suppliers/create" className="btn btn-primary">
               <Icone bi="bi-plus-lg" taille="1em" classes="me-1" /> Nouveau fournisseur
