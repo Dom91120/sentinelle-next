@@ -40,8 +40,8 @@ importers:
         specifier: ^4.4.0
         version: 4.4.0
       ldapts:
-        specifier: ^8.2.0
-        version: 8.2.0
+        specifier: ^9.3.6
+        version: 9.3.6
       mailparser:
         specifier: 3.10.0
         version: 3.10.0
@@ -2274,9 +2274,9 @@ packages:
     resolution: {integrity: sha512-b94GiNHQNy6JNTrt5w6zNyffMrNkXZb3KTkCZJb2V1xaEGCk093vkZ2jk3tpaeP33/OiXC+WvK9AxUebnf5nbw==}
     engines: {node: '>= 0.6.3'}
 
-  ldapts@8.2.0:
-    resolution: {integrity: sha512-XfKocadpoHc1kNgtbTBBhD+pSh1U9KVTzxcKwDS4ulFFyC7rJkLC3TwIfbQ4rt3my9KHz8qsw9qFXVjcPOGebw==}
-    engines: {node: '>=20'}
+  ldapts@9.3.6:
+    resolution: {integrity: sha512-ioiqQpJbirNCI7KOEsJbfV5t84Fi95rpcwZxwRrEUWNWDixKAbB5l8yx1LN70VnnHCNuw4GPbAxSvIOcjfR4og==}
+    engines: {node: '>=22'}
 
   leac@0.7.0:
     resolution: {integrity: sha512-qMrZeyEekgdRQ9o6a4NAB2EQZrv827GJdn1vnapwSJ90hWRB4TzUSunvacPkxQ2TnNqHNI1/zSt0hlo0crG8Jw==}
@@ -5283,7 +5283,7 @@ snapshots:
     dependencies:
       readable-stream: 2.3.8
 
-  ldapts@8.2.0:
+  ldapts@9.3.6:
     dependencies:
       strict-event-emitter-types: 2.0.0
 
