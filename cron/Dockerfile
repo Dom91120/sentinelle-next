@@ -4,7 +4,7 @@
 # L'image embarque aussi backup.sh (export MANUEL en ligne de commande, hors crontab) :
 #   docker compose exec --user 10001:10001 cron backup.sh
 # → dump direct depuis Postgres, utilisable même si le conteneur app est HS.
-FROM alpine:3.24
+FROM alpine:3.25
 RUN apk add --no-cache curl tzdata postgresql18-client
 ENV TZ=Europe/Paris
 COPY crontab /etc/crontabs/root
